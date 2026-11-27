@@ -90,7 +90,7 @@ public static class CreateBulkOrderDetail
             }
 
             if (errors.Count > 0)
-                throw new BadRequestException($"{errors.Count} of {items.Count} items are invalid, nothing was created")
+                throw new BadRequestException(ErrorCodes.OrderDetail.BulkItemsInvalid, $"{errors.Count} of {items.Count} items are invalid, nothing was created")
                 {
                     Errors = errors
                 };
@@ -99,9 +99,9 @@ public static class CreateBulkOrderDetail
         private void EnsureOrderEditable(Order? order, Guid orderId)
         {
             if (order is null)
-                throw new NotFoundException($"Order '{orderId}' not found");
+                throw new NotFoundException(ErrorCodes.Order.NotFound, $"Order '{orderId}' not found");
             if (!order.IsEditable())
-                throw new ConflictException($"Order is {order.Status.ToString().ToLower()}, cannot add items");
+                throw new ConflictException(ErrorCodes.Order.NotEditable, $"Order is {order.Status.ToString().ToLower()}, cannot add items");
         }
 
         private IReadOnlyList<OrderDetail> CreateOrderDetails(Guid orderId, IReadOnlyList<Item> items,

@@ -50,7 +50,7 @@ public static class UpdateOrderDetail
             await using var tx = await _uow.BeginTransactionAsync(ct);
 
             var detail = await _details.GetForUpdateAsync(request.Id, ct)
-                ?? throw new NotFoundException($"Order detail '{request.Id}' not found");
+                ?? throw new NotFoundException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
 
             var order = await _orders.GetByIdAsync(detail.OrderId, ct);
             EnsureOrderEditable(order, detail.OrderId);
@@ -59,19 +59,19 @@ public static class UpdateOrderDetail
             var newDiscount = request.Discount ?? detail.Discount;
 
             if (newDiscount > detail.UnitPrice * newQuantity)
-                throw new BadRequestException("Discount cannot exceed unitPrice × quantity");
+                throw new BadRequestException(ErrorCodes.OrderDetail.InvalidDiscount, "Discount cannot exceed unitPrice × quantity");
 
             var delta = newQuantity - detail.Quantity;
             if (delta != 0)
             {
                 var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
                 if (!products.TryGetValue(detail.ProductId, out var product))
-                    throw new NotFoundException($"Product '{detail.ProductId}' not found");
+                    throw new NotFoundException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
 
                 if (delta > 0)
                 {
                     if (delta > product.Stock)
-                        throw new ConflictException($"Insufficient stock: requested {delta} more, available {product.Stock}");
+                        throw new BadRequestException(ErrorCodes.Product.InsufficientStock, $"Insufficient stock: requested {delta} more, available {product.Stock}");
                     product.DecreaseStock(delta);
                 }
                 else
@@ -92,9 +92,9 @@ public static class UpdateOrderDetail
         private static void EnsureOrderEditable(Order? order, Guid orderId)
         {
             if (order is null)
-                throw new NotFoundException($"Order '{orderId}' not found");
+                throw new NotFoundException(ErrorCodes.Order.NotFound, $"Order '{orderId}' not found");
             if (!order.IsEditable())
-                throw new ConflictException($"Order is {order.Status.ToString().ToLower()}, cannot modify items");
+                throw new ConflictException(ErrorCodes.Order.NotEditable, $"Order is {order.Status.ToString().ToLower()}, cannot modify items");
         }
     }
 }

@@ -71,13 +71,13 @@ public static class CreateOrderDetail
         private static Product ValidateProduct(Command request, IReadOnlyDictionary<Guid, Product> products)
         {
             if (!products.TryGetValue(request.ProductId, out var product))
-                throw new NotFoundException($"Product '{request.ProductId}' not found");
+                throw new NotFoundException(ErrorCodes.Product.NotFound, $"Product '{request.ProductId}' not found");
 
             if (request.Quantity > product.Stock)
-                throw new ConflictException($"Insufficient stock: requested {request.Quantity}, available {product.Stock}");
+                throw new BadRequestException(ErrorCodes.Product.InsufficientStock, $"Insufficient stock: requested {request.Quantity}, available {product.Stock}");
 
             if (request.Discount > product.Price * request.Quantity)
-                throw new BadRequestException("Discount cannot exceed unitPrice × quantity");
+                throw new BadRequestException(ErrorCodes.OrderDetail.InvalidDiscount, "Discount cannot exceed unitPrice × quantity");
 
             return product;
         }
@@ -85,9 +85,9 @@ public static class CreateOrderDetail
         private static void EnsureOrderEditable(Order? order, Guid orderId)
         {
             if (order is null)
-                throw new NotFoundException($"Order '{orderId}' not found");
+                throw new NotFoundException(ErrorCodes.Order.NotFound, $"Order '{orderId}' not found");
             if (!order.IsEditable())
-                throw new ConflictException($"Order is {order.Status.ToString().ToLower()}, cannot add items");
+                throw new ConflictException(ErrorCodes.Order.NotEditable, $"Order is {order.Status.ToString().ToLower()}, cannot add items");
         }
     }
 }

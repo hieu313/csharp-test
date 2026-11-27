@@ -11,8 +11,8 @@ public class AppExceptionHandler : IExceptionHandler
 
         context.Response.StatusCode = appEx.StatusCode;
         object body = appEx.Errors is null
-            ? new { message = appEx.Message }
-            : new { message = appEx.Message, errors = appEx.Errors };
+            ? new { code = appEx.Code, message = appEx.Message }
+            : new { code = appEx.Code, message = appEx.Message, errors = appEx.Errors };
         await context.Response.WriteAsJsonAsync(body, ct);
         return true;
     }

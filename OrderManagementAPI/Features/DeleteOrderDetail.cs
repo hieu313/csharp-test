@@ -42,14 +42,14 @@ public static class DeleteOrderDetail
             await using var tx = await _uow.BeginTransactionAsync(ct);
 
             var detail = await _details.GetForUpdateAsync(request.Id, ct)
-                ?? throw new NotFoundException($"Order detail '{request.Id}' not found");
+                ?? throw new NotFoundException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
 
             var order = await _orders.GetByIdAsync(detail.OrderId, ct);
             EnsureOrderEditable(order, detail.OrderId);
 
             var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
             if (!products.TryGetValue(detail.ProductId, out var product))
-                throw new NotFoundException($"Product '{detail.ProductId}' not found");
+                throw new NotFoundException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
 
             product.IncreaseStock(detail.Quantity);
 
@@ -63,9 +63,9 @@ public static class DeleteOrderDetail
         private static void EnsureOrderEditable(Order? order, Guid orderId)
         {
             if (order is null)
-                throw new NotFoundException($"Order '{orderId}' not found");
+                throw new NotFoundException(ErrorCodes.Order.NotFound, $"Order '{orderId}' not found");
             if (!order.IsEditable())
-                throw new ConflictException($"Order is {order.Status.ToString().ToLower()}, cannot remove items");
+                throw new ConflictException(ErrorCodes.Order.NotEditable, $"Order is {order.Status.ToString().ToLower()}, cannot remove items");
         }
     }
 }

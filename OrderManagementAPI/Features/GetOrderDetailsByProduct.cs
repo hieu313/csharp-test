@@ -32,7 +32,7 @@ public static class GetOrderDetailsByProduct
         public async Task<OrderDetailsByProductResponse> Handle(Query request, CancellationToken ct)
         {
             if (!await _products.ExistsAsync(request.ProductId, ct))
-                throw new NotFoundException(ErrorCodes.Product.NotFound, $"Product '{request.ProductId}' not found");
+                throw new AppException(ErrorCodes.Product.NotFound, $"Product '{request.ProductId}' not found");
 
             var data = await _details.GetDtosByProductIdAsync(request.ProductId, ct);
             var summary = await _details.GetSalesSummaryByProductAsync(request.ProductId, ct);

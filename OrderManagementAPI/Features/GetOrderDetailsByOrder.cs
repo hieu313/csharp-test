@@ -32,7 +32,7 @@ public static class GetOrderDetailsByOrder
         public async Task<OrderDetailsByOrderResponse> Handle(Query request, CancellationToken ct)
         {
             if (!await _orders.ExistsAsync(request.OrderId, ct))
-                throw new NotFoundException(ErrorCodes.Order.NotFound, $"Order '{request.OrderId}' not found");
+                throw new AppException(ErrorCodes.Order.NotFound, $"Order '{request.OrderId}' not found");
 
             var data = await _details.GetDtosByOrderIdAsync(request.OrderId, ct);
 

@@ -49,42 +49,50 @@ public static class UpdateOrderDetail
         {
             await using var tx = await _uow.BeginTransactionAsync(ct);
 
-            var detail = await _details.GetForUpdateAsync(request.Id, ct)
-                ?? throw new AppException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
-
-            var order = await _orders.GetByIdAsync(detail.OrderId, ct);
-            EnsureOrderEditable(order, detail.OrderId);
-
-            var newQuantity = request.Quantity ?? detail.Quantity;
-            var newDiscount = request.Discount ?? detail.Discount;
-
-            if (newDiscount > detail.UnitPrice * newQuantity)
-                throw new AppException(ErrorCodes.OrderDetail.InvalidDiscount, "Discount cannot exceed unitPrice × quantity");
-
-            var delta = newQuantity - detail.Quantity;
-            if (delta != 0)
+            try
             {
-                var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
-                if (!products.TryGetValue(detail.ProductId, out var product))
-                    throw new AppException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
+                var detail = await _details.GetForUpdateAsync(request.Id, ct)
+                    ?? throw new AppException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
 
-                if (delta > 0)
+                var order = await _orders.GetByIdAsync(detail.OrderId, ct);
+                EnsureOrderEditable(order, detail.OrderId);
+
+                var newQuantity = request.Quantity ?? detail.Quantity;
+                var newDiscount = request.Discount ?? detail.Discount;
+
+                if (newDiscount > detail.UnitPrice * newQuantity)
+                    throw new AppException(ErrorCodes.OrderDetail.InvalidDiscount, "Discount cannot exceed unitPrice × quantity");
+
+                var delta = newQuantity - detail.Quantity;
+                if (delta != 0)
                 {
-                    if (delta > product.Stock)
-                        throw new AppException(ErrorCodes.Product.InsufficientStock, $"Insufficient stock: requested {delta} more, available {product.Stock}");
-                    product.DecreaseStock(delta);
+                    var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
+                    if (!products.TryGetValue(detail.ProductId, out var product))
+                        throw new AppException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
+
+                    if (delta > 0)
+                    {
+                        if (delta > product.Stock)
+                            throw new AppException(ErrorCodes.Product.InsufficientStock, $"Insufficient stock: requested {delta} more, available {product.Stock}");
+                        product.DecreaseStock(delta);
+                    }
+                    else
+                    {
+                        product.IncreaseStock(-delta);
+                    }
                 }
-                else
-                {
-                    product.IncreaseStock(-delta);
-                }
+
+                detail.Update(request.Quantity, request.Discount, request.Notes);
+                await _uow.SaveChangesAsync(ct);
+
+                await _orders.RecalculateTotalAsync(detail.OrderId, ct);
+                await tx.CommitAsync(ct);
             }
-
-            detail.Update(request.Quantity, request.Discount, request.Notes);
-            await _uow.SaveChangesAsync(ct);
-
-            await _orders.RecalculateTotalAsync(detail.OrderId, ct);
-            await tx.CommitAsync();
+            catch
+            {
+                await tx.RollbackAsync(ct);
+                throw;
+            }
 
             return (await _details.GetDtoByIdAsync(request.Id, ct))!;
         }

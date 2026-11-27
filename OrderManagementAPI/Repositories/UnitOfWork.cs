@@ -10,7 +10,8 @@ public interface IUnitOfWork
 
 public interface ITransaction : IAsyncDisposable
 {
-    Task CommitAsync();
+    Task CommitAsync(CancellationToken ct = default);
+    Task RollbackAsync(CancellationToken ct = default);
 }
 
 public class UnitOfWork : IUnitOfWork
@@ -25,7 +26,8 @@ public class UnitOfWork : IUnitOfWork
 
     private sealed class EfTransaction(IDbContextTransaction inner) : ITransaction
     {
-        public Task CommitAsync() => inner.CommitAsync();
+        public Task CommitAsync(CancellationToken ct = default) => inner.CommitAsync(ct);
+        public Task RollbackAsync(CancellationToken ct = default) => inner.RollbackAsync(ct);
         public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }

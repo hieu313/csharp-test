@@ -50,22 +50,32 @@ public static class CreateOrderDetail
         public async Task<OrderDetailResponseDto> Handle(Command request, CancellationToken ct)
         {
             await using var tx = await _uow.BeginTransactionAsync(ct);
+            Guid detailId;
 
-            var order = await _orders.GetByIdAsync(request.OrderId, ct);
-            EnsureOrderEditable(order, request.OrderId);
+            try
+            {
+                var order = await _orders.GetByIdAsync(request.OrderId, ct);
+                EnsureOrderEditable(order, request.OrderId);
 
-            var products = await _products.GetByIdsForUpdateAsync([request.ProductId], ct);
-            var product = ValidateProduct(request, products);
+                var products = await _products.GetByIdsForUpdateAsync([request.ProductId], ct);
+                var product = ValidateProduct(request, products);
 
-            product.DecreaseStock(request.Quantity);
-            var detail = new OrderDetail(request.OrderId, product.Id, request.Quantity, product.Price, request.Discount, request.Notes);
-            _details.Add(detail);
-            await _uow.SaveChangesAsync(ct);
+                product.DecreaseStock(request.Quantity);
+                var detail = new OrderDetail(request.OrderId, product.Id, request.Quantity, product.Price, request.Discount, request.Notes);
+                _details.Add(detail);
+                await _uow.SaveChangesAsync(ct);
 
-            await _orders.RecalculateTotalAsync(request.OrderId, ct);
-            await tx.CommitAsync();
+                await _orders.RecalculateTotalAsync(request.OrderId, ct);
+                detailId = detail.Id;
+                await tx.CommitAsync(ct);
+            }
+            catch
+            {
+                await tx.RollbackAsync(ct);
+                throw;
+            }
 
-            return (await _details.GetDtoByIdAsync(detail.Id, ct))!;
+            return (await _details.GetDtoByIdAsync(detailId, ct))!;
         }
 
         private static Product ValidateProduct(Command request, IReadOnlyDictionary<Guid, Product> products)

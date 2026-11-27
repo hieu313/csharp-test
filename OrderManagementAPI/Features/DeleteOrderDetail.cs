@@ -41,23 +41,31 @@ public static class DeleteOrderDetail
         {
             await using var tx = await _uow.BeginTransactionAsync(ct);
 
-            var detail = await _details.GetForUpdateAsync(request.Id, ct)
-                ?? throw new AppException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
+            try
+            {
+                var detail = await _details.GetForUpdateAsync(request.Id, ct)
+                    ?? throw new AppException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
 
-            var order = await _orders.GetByIdAsync(detail.OrderId, ct);
-            EnsureOrderEditable(order, detail.OrderId);
+                var order = await _orders.GetByIdAsync(detail.OrderId, ct);
+                EnsureOrderEditable(order, detail.OrderId);
 
-            var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
-            if (!products.TryGetValue(detail.ProductId, out var product))
-                throw new AppException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
+                var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);
+                if (!products.TryGetValue(detail.ProductId, out var product))
+                    throw new AppException(ErrorCodes.Product.NotFound, $"Product '{detail.ProductId}' not found");
 
-            product.IncreaseStock(detail.Quantity);
+                product.IncreaseStock(detail.Quantity);
 
-            _details.Remove(detail);
-            await _uow.SaveChangesAsync(ct);
+                _details.Remove(detail);
+                await _uow.SaveChangesAsync(ct);
 
-            await _orders.RecalculateTotalAsync(detail.OrderId, ct);
-            await tx.CommitAsync();
+                await _orders.RecalculateTotalAsync(detail.OrderId, ct);
+                await tx.CommitAsync(ct);
+            }
+            catch
+            {
+                await tx.RollbackAsync(ct);
+                throw;
+            }
         }
 
         private static void EnsureOrderEditable(Order? order, Guid orderId)

@@ -15,7 +15,7 @@ public static class CreateBulkOrderDetail
         Guid OrderId,
         IReadOnlyList<Item> Items
     ) : IRequest<IReadOnlyList<OrderDetailResponseDto>>;
-    
+
     public sealed class Validator: AbstractValidator<Command>
     {
         public Validator()
@@ -55,26 +55,40 @@ public static class CreateBulkOrderDetail
         public async Task<IReadOnlyList<OrderDetailResponseDto>> Handle(Command request, CancellationToken ct)
         {
             await using var tx = await _uow.BeginTransactionAsync(ct);
+            List<Guid> detailIds;
 
-            var order = await _orders.GetByIdAsync(request.OrderId, ct);
-            EnsureOrderEditable(order, request.OrderId);
+            try
+            {
+                var order = await _orders.GetByIdAsync(request.OrderId, ct);
+                EnsureOrderEditable(order, request.OrderId);
 
-            var productIds = request.Items.Select(i => i.ProductId).ToList();
-            var products = await _products.GetByIdsForUpdateAsync(productIds, ct);
+                var productIds = request.Items.Select(i => i.ProductId).ToList();
+                var products = await _products.GetByIdsForUpdateAsync(productIds, ct);
 
-            ValidateProductItem(request.Items, products);
+                var errors = ValidateProductItem(request.Items, products);
+                if (errors.Count > 0)
+                    throw new AppException(ErrorCodes.OrderDetail.BulkItemsInvalid, $"{errors.Count} of {request.Items.Count} items are invalid, nothing was created")
+                    {
+                        Errors = errors
+                    };
 
-            var details = CreateOrderDetails(request.OrderId, request.Items, products);
-            _details.AddRange(details);
-            await _uow.SaveChangesAsync(ct);
+                var details = CreateOrderDetails(request.OrderId, request.Items, products);
+                _details.AddRange(details);
+                await _uow.SaveChangesAsync(ct);
 
-            await _orders.RecalculateTotalAsync(request.OrderId, ct);
-            await tx.CommitAsync();
-
-            return await _details.GetDtosByIdsAsync(details.Select(d => d.Id).ToList(), ct);
+                await _orders.RecalculateTotalAsync(request.OrderId, ct);
+                detailIds = details.Select(d => d.Id).ToList();
+                await tx.CommitAsync(ct);
+            }
+            catch
+            {
+                await tx.RollbackAsync(ct);
+                throw;
+            }
+            return await _details.GetDtosByIdsAsync(detailIds, ct);
         }
 
-        private void ValidateProductItem(IReadOnlyList<Item> items, IReadOnlyDictionary<Guid, Product> products)
+        private List<BulkItemError> ValidateProductItem(IReadOnlyList<Item> items, IReadOnlyDictionary<Guid, Product> products)
         {
             var errors = new List<BulkItemError>();
             for (var i = 0; i < items.Count; i++)
@@ -89,11 +103,7 @@ public static class CreateBulkOrderDetail
                     errors.Add(new BulkItemError(i, item.ProductId, "Discount cannot exceed unitPrice × quantity"));
             }
 
-            if (errors.Count > 0)
-                throw new AppException(ErrorCodes.OrderDetail.BulkItemsInvalid, $"{errors.Count} of {items.Count} items are invalid, nothing was created")
-                {
-                    Errors = errors
-                };
+            return errors;
         }
 
         private void EnsureOrderEditable(Order? order, Guid orderId)

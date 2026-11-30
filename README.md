@@ -9,6 +9,14 @@
 - Tối ưu với error code
 - S trong SOLID (1 handle xử lý trong CQRS thường là 3 phần: validate (params, business logic), handle logic, return response)
 - FluentValidation
+- thêm try catch block + rollback để rõ hơn trong handle (mặc dù trong uow đã có DisposeAsync + await using: sẽ rollback ngay khi có throw)
+- configuration
+
+* `dotnet user-secrets init`: tạo GUID là định danh thư mục chứa secret của project, lúc build, nó được nhúng vào dưới dạng attr, runtime đọc attr này để biết cần mở thư mục secret nào, nó chỉ tránh commit nhầm, lưu ở plain text, chứ không mã hoá.
+* Nhưng chỉ dùng được trong Development, còn Production thì phải truyền confg bằng env var
+* Thứ tự nạp (nạp sau ghi đè nạp trước, càng về sau ưu tiên càng cao):
+  `appsettings.json` -> `appsettings.{Environment}.json` -> `User Secrets` -> `Environment variables` -> `Command-line args`
+
 
 2. Vòng đời req
 

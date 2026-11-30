@@ -16,6 +16,19 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+  api:
+    build:
+      context: ./OrderManagementAPI
+      dockerfile: Dockerfile
+    container_name: order_management_api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=${DB_NAME};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+    ports:
+      - "8080:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
 
 volumes:
   sqlserver_data:

@@ -2,6 +2,11 @@ namespace OrderManagement.Exceptions;
 
 public static class ErrorCodes
 {
+    public static class Common
+    {
+        public const int ValidationFailed = 40000;
+    }
+
     public static class Order
     {
         public const int NotFound    = 40400;

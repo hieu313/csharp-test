@@ -20,7 +20,10 @@ builder.Services.AddControllers()
                 .ToDictionary(x => x.Key, x => x.Value!.Errors.Select(e => e.ErrorMessage).ToArray());
 
             return new BadRequestObjectResult(
-                new ErrorResponse(ErrorCodes.Common.ValidationFailed, "Invalid request", errors));
+                new ErrorResponse(ErrorCodes.Common.ValidationFailed, "Invalid request", errors)
+                {
+                    CorrelationId = context.HttpContext.TraceIdentifier
+                });
         };
     });
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -45,6 +48,7 @@ builder.Services.AddProblemDetails();
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseExceptionHandler();
 

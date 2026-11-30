@@ -10,7 +10,10 @@ public class AppExceptionHandler : IExceptionHandler
             return false;
 
         context.Response.StatusCode = appEx.StatusCode;
-        await context.Response.WriteAsJsonAsync(new ErrorResponse(appEx.Code, appEx.Message, appEx.Errors), ct);
+        await context.Response.WriteAsJsonAsync(new ErrorResponse(appEx.Code, appEx.Message, appEx.Errors)
+        {
+            CorrelationId = context.TraceIdentifier
+        }, ct);
         return true;
     }
 }

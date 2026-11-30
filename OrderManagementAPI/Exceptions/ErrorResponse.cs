@@ -6,4 +6,7 @@ namespace OrderManagement.Exceptions;
 public record ErrorResponse(
     int Code,
     string Message,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Errors = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Errors = null)
+{
+    public string? CorrelationId { get; init; }
+}

@@ -22,10 +22,15 @@ public static class CreateBulkOrderDetail
         {
             RuleFor(x => x.OrderId).NotEmpty();
             RuleFor(x => x.Items).NotEmpty();
+            RuleFor(x => x.Items.Count).LessThanOrEqualTo(100)
+                .OverridePropertyName("Items")
+                .When(x => x.Items is not null);
             RuleForEach(x => x.Items).ChildRules(item =>
             {
+                item.RuleFor(i => i.ProductId).NotEmpty();
                 item.RuleFor(i => i.Quantity).GreaterThan(0);
-                item.RuleFor(j => j.Discount).GreaterThan(0);
+                item.RuleFor(i => i.Discount).GreaterThanOrEqualTo(0);
+                item.RuleFor(i => i.Notes).MaximumLength(500);
             });
             RuleFor(x => x.Items)
                 .Must(items => items.Select(i => i.ProductId).Distinct().Count() == items.Count)

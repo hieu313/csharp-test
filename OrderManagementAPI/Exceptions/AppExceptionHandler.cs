@@ -10,10 +10,7 @@ public class AppExceptionHandler : IExceptionHandler
             return false;
 
         context.Response.StatusCode = appEx.StatusCode;
-        object body = appEx.Errors is null
-            ? new { code = appEx.Code, message = appEx.Message }
-            : new { code = appEx.Code, message = appEx.Message, errors = appEx.Errors };
-        await context.Response.WriteAsJsonAsync(body, ct);
+        await context.Response.WriteAsJsonAsync(new ErrorResponse(appEx.Code, appEx.Message, appEx.Errors), ct);
         return true;
     }
 }

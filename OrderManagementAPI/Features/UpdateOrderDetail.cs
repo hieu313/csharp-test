@@ -23,6 +23,7 @@ public static class UpdateOrderDetail
             RuleFor(x => x.Id).NotEmpty();
             RuleFor(x => x.Quantity).GreaterThan(0).When(x => x.Quantity.HasValue);
             RuleFor(x => x.Discount).GreaterThanOrEqualTo(0).When(x => x.Discount.HasValue);
+            RuleFor(x => x.Notes).MaximumLength(500);
         }
     }
 

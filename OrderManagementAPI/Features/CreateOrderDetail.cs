@@ -25,6 +25,7 @@ public static class CreateOrderDetail
             RuleFor(x => x.ProductId).NotEmpty();
             RuleFor(x => x.Quantity).GreaterThan(0);
             RuleFor(x => x.Discount).GreaterThanOrEqualTo(0);
+            RuleFor(x => x.Notes).MaximumLength(500);
         }
     }
 

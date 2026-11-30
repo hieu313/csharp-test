@@ -1,34 +1,32 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace OrderManagement.Dtos;
 
 public class OrderDetailItemRequest
 {
-    [Required] public Guid? ProductId { get; set; }
-    [Required, Range(1, int.MaxValue)] public int? Quantity { get; set; }
-    [Range(0, double.MaxValue)] public decimal? Discount { get; set; }
+    public Guid? ProductId { get; set; }
+    public int? Quantity { get; set; }
+    public decimal? Discount { get; set; }
 }
 
 public class CreateOrderDetailRequest
 {
-    [Required] public Guid? OrderId { get; init; }
-    [Required] public Guid? ProductId { get; init; }
-    [Required, Range(1, int.MaxValue)] public int? Quantity { get; init; }
-    [Range(0, double.MaxValue)] public decimal? Discount { get; init; }
+    public Guid? OrderId { get; init; }
+    public Guid? ProductId { get; init; }
+    public int? Quantity { get; init; }
+    public decimal? Discount { get; init; }
     public string? Notes { get; init; }
 }
 
 public class CreateBulkOrderDetailRequest
 {
-    [Required] public Guid? OrderId { get; set; }
-    [Required, MinLength(1), MaxLength(100)] public List<OrderDetailItemRequest> Items { get; set; } = new();
+    public Guid? OrderId { get; set; }
+    public List<OrderDetailItemRequest>? Items { get; set; }
 }
 
 public class UpdateOrderDetailRequest
 {
-    [Range(1, int.MaxValue)] public int? Quantity { get; set; }
-    [Range(0, double.MaxValue)] public decimal? Discount { get; set; }
-    [MaxLength(500)] public string? Notes { get; set; }
+    public int? Quantity { get; set; }
+    public decimal? Discount { get; set; }
+    public string? Notes { get; set; }
 }
 
 public record OrderDetailResponseDto(

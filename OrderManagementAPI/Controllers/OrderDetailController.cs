@@ -11,19 +11,15 @@ public class OrderDetailsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetList([FromQuery] OrderDetailQuery query, CancellationToken ct)
-    {
-        var result = await mediator
-            .Send(new GetOrderDetailList.Query(query.OrderId, query.ProductId, query.Page, query.Limit), ct);
-        return Ok(result);
-    }
+      => Ok(await mediator.Send(new GetOrderDetailList.Query(query.OrderId, query.ProductId, query.Page, query.Limit), ct));
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOrderDetailRequest request, CancellationToken ct)
     {
         var created = await mediator.Send(new CreateOrderDetail.Command(
-            request.OrderId!.Value,
-            request.ProductId!.Value,
-            request.Quantity!.Value,
+            request.OrderId ?? Guid.Empty,
+            request.ProductId ?? Guid.Empty,
+            request.Quantity ?? 0,
             request.Discount ?? 0,
             request.Notes), ct);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
@@ -33,10 +29,10 @@ public class OrderDetailsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> CreateBulk([FromBody] CreateBulkOrderDetailRequest request, CancellationToken ct)
     {
         var created = await mediator.Send(new CreateBulkOrderDetail.Command(
-            request.OrderId!.Value,
-            request.Items.Select(i => new CreateBulkOrderDetail.Item(
-                i.ProductId!.Value,
-                i.Quantity!.Value,
+            request.OrderId ?? Guid.Empty,
+            (request.Items ?? []).Select(i => new CreateBulkOrderDetail.Item(
+                i.ProductId ?? Guid.Empty,
+                i.Quantity ?? 0,
                 i.Discount ?? 0,
                 null)).ToList()), ct);
         return StatusCode(StatusCodes.Status201Created, created);
@@ -44,11 +40,11 @@ public class OrderDetailsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateOrderDetailRequest request, CancellationToken ct)
-    {
-        var updated = await mediator
-            .Send(new UpdateOrderDetail.Command(id, request.Quantity, request.Discount, request.Notes), ct);
-        return Ok(updated);
-    }
+      => Ok(await mediator.Send(new UpdateOrderDetail.Command(
+            id,
+            request.Quantity,
+            request.Discount,
+            request.Notes), ct));
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
@@ -59,24 +55,13 @@ public class OrderDetailsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetOrderDetailById.Query(id), ct);
-        if (result is null)
-            return NotFound(new { message = $"Order detail '{id}' not found" });
-        return Ok(result);
-    }
+        => Ok(await mediator.Send(new GetOrderDetailById.Query(id), ct));
 
     [HttpGet("order/{orderId:guid}")]
     public async Task<IActionResult> GetByOrderId(Guid orderId, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetOrderDetailsByOrder.Query(orderId), ct);
-        return Ok(result);
-    }
+        => Ok(await mediator.Send(new GetOrderDetailsByOrder.Query(orderId), ct));
 
     [HttpGet("product/{productId:guid}")]
     public async Task<IActionResult> GetByProductId(Guid productId, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetOrderDetailsByProduct.Query(productId), ct);
-        return Ok(result);
-    }
+        => Ok(await mediator.Send(new GetOrderDetailsByProduct.Query(productId), ct));
 }

@@ -29,7 +29,7 @@ GO
 IF OBJECT_ID('dbo.Orders', 'U') IS NULL
     CREATE TABLE Orders (
         id            UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
-        customer_name NVARCHAR (255)   NOT NULL,
+        customer_id   UNIQUEIDENTIFIER NOT NULL,         -- id bên UserManagement (khác DB nên không có FK)
         status        VARCHAR (20)     DEFAULT 'pending' NOT NULL CHECK (status IN (
                                                                       'pending',
                                                                       'confirmed',
@@ -58,6 +58,9 @@ IF OBJECT_ID('dbo.OrderDetails', 'U') IS NULL
         CONSTRAINT FK_OrderDetails_Products FOREIGN KEY (product_id) REFERENCES Products (id)
     );
 GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Orders_CustomerId' AND object_id = OBJECT_ID('dbo.Orders'))
+    CREATE INDEX IX_Orders_CustomerId ON Orders(customer_id);
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OrderDetails_OrderId' AND object_id = OBJECT_ID('dbo.OrderDetails'))
     CREATE INDEX IX_OrderDetails_OrderId ON OrderDetails(order_id);

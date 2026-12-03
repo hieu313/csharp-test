@@ -16,7 +16,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Order>(e =>
         {
             e.Property(o => o.Id).HasColumnName("id");
-            e.Property(o => o.CustomerName).HasColumnName("customer_name");
+            e.Property(o => o.CustomerId).HasColumnName("customer_id");
+            e.HasIndex(o => o.CustomerId).HasDatabaseName("IX_Orders_CustomerId");
             e.Property(o => o.Status).HasColumnName("status")
                 .HasConversion(v => v.ToString().ToLower(), v => Enum.Parse<OrderStatus>(v, true));
             e.Property(o => o.TotalAmount).HasColumnName("total_amount").HasPrecision(15, 2);

@@ -11,7 +11,7 @@ public enum OrderStatus
 public class Order
 {
     public Guid Id { get; private set; }
-    public string CustomerName { get; private set; } = string.Empty;
+    public Guid CustomerId { get; private set; }
     public OrderStatus Status { get; private set; }
     public decimal TotalAmount { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -19,10 +19,10 @@ public class Order
 
     private Order() { }
 
-    public Order(string customerName)
+    public Order(Guid customerId)
     {
         Id = Guid.NewGuid();
-        CustomerName = customerName;
+        CustomerId = customerId;
         Status = OrderStatus.Pending;
         TotalAmount = 0;
         CreatedAt = UpdatedAt = DateTime.UtcNow;

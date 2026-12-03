@@ -9,6 +9,8 @@ public interface IOrderRepository
     Task<bool> ExistsAsync(Guid id, CancellationToken ct = default);
     Task<Order?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<OrderResponseDto?> GetDtoByIdAsync(Guid id, CancellationToken ct = default);
+    Task<(IReadOnlyList<OrderResponseDto> Items, int Total)> GetPagedDtosAsync(
+        Guid? customerId, int page, int limit, CancellationToken ct = default);
     void Add(Order order);
     Task RecalculateTotalAsync(Guid orderId, CancellationToken ct = default);
 }
@@ -34,6 +36,27 @@ public class OrderRepository : IOrderRepository
             .Where(o => o.Id == id)
             .Select(ToDto)
             .FirstOrDefaultAsync(ct);
+
+    public async Task<(IReadOnlyList<OrderResponseDto> Items, int Total)> GetPagedDtosAsync(
+        Guid? customerId, int page, int limit, CancellationToken ct = default)
+    {
+        var query = _db.Orders.AsNoTracking();
+
+        if (customerId.HasValue)
+            query = query.Where(o => o.CustomerId == customerId.Value);
+
+        var total = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(o => o.CreatedAt)
+            .ThenBy(o => o.Id)
+            .Skip((page - 1) * limit)
+            .Take(limit)
+            .Select(ToDto)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
 
     public void Add(Order order) => _db.Orders.Add(order);
 

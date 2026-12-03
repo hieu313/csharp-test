@@ -1,5 +1,17 @@
 @OrderManagementAPI_HostAddress = http://localhost:5077
 
+### Danh sách order (phân trang)
+GET {{OrderManagementAPI_HostAddress}}/api/orders?page=1&limit=5
+Accept: application/json
+
+### Order của 1 customer
+GET {{OrderManagementAPI_HostAddress}}/api/orders?customerId=20000000-0000-0000-0000-000000000001
+Accept: application/json
+
+### limit ngoài 1..100 -> 400, code 40000
+GET {{OrderManagementAPI_HostAddress}}/api/orders?limit=0
+Accept: application/json
+
 ### Tạo order (customer có trong user seed) -> 201
 POST {{OrderManagementAPI_HostAddress}}/api/orders
 Content-Type: application/json

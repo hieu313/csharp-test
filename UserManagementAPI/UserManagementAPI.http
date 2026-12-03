@@ -1,6 +1,15 @@
 @UserManagementAPI_HostAddress = http://localhost:5084
 
-GET {{UserManagementAPI_HostAddress}}/weatherforecast/
+### Lấy user theo id (seed)
+GET {{UserManagementAPI_HostAddress}}/api/users/20000000-0000-0000-0000-000000000001
+Accept: application/json
+
+### Không tồn tại -> 404, code 40400
+GET {{UserManagementAPI_HostAddress}}/api/users/00000000-0000-0000-0000-000000000099
+Accept: application/json
+
+### Guid rỗng -> 400, code 40000 (FluentValidation)
+GET {{UserManagementAPI_HostAddress}}/api/users/00000000-0000-0000-0000-000000000000
 Accept: application/json
 
 ###

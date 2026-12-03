@@ -11,9 +11,17 @@ GO
 
 IF OBJECT_ID('dbo.Users', 'U') IS NULL
     CREATE TABLE Users (
-        id    UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
-        name  NVARCHAR (255)   NOT NULL,
-        email VARCHAR (255)    NOT NULL,
+        id          UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
+        name        NVARCHAR (255)   NOT NULL,
+        email       VARCHAR (255)    NOT NULL,
+        order_count INT              NOT NULL CONSTRAINT DF_Users_OrderCount DEFAULT 0,
         CONSTRAINT UQ_Users_Email UNIQUE (email)
     );
+GO
+
+-- DB cũ (volume đã có bảng Users từ trước) chưa có cột này: thêm vào.
+-- Giá trị được cập nhật bất đồng bộ từ event OrderCreated của Order service.
+IF COL_LENGTH('dbo.Users', 'order_count') IS NULL
+    ALTER TABLE Users
+        ADD order_count INT NOT NULL CONSTRAINT DF_Users_OrderCount DEFAULT 0;
 GO

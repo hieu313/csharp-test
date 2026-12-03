@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(u => u.Id).HasColumnName("id");
             e.Property(u => u.Name).HasColumnName("name").HasMaxLength(255);
             e.Property(u => u.Email).HasColumnName("email").HasMaxLength(255).IsUnicode(false);
+            e.Property(u => u.OrderCount).HasColumnName("order_count").HasDefaultValue(0);
             e.HasIndex(u => u.Email).IsUnique();
         });
     }

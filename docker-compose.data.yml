@@ -1,0 +1,91 @@
+# DB + init schema/seed. Được include vào docker-compose.yml.
+# Chỉ chạy DB: docker compose up -d order_management_db_init user_management_db_init
+
+services:
+  order_management_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: order_management_db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_PID: Developer
+    ports:
+      - "1434:1433"
+    volumes:
+      - order_db_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  order_management_db_init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: order_management_db_init
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - ./data/order_management:/scripts:ro
+    entrypoint:
+      - /opt/mssql-tools18/bin/sqlcmd
+      - -C
+      - -S
+      - order_management_db,1433
+      - -U
+      - sa
+      - -b
+      - -i
+      - /scripts/schema.sql,/scripts/seed.sql
+      - -v
+      - DB_NAME=${ORDER_DB_NAME}
+    restart: "no"
+    depends_on:
+      order_management_db:
+        condition: service_healthy
+
+  user_management_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: user_management_db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_PID: Developer
+    ports:
+      - "1435:1433"
+    volumes:
+      - user_db_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  user_management_db_init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: user_management_db_init
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - ./data/user_management:/scripts:ro
+    entrypoint:
+      - /opt/mssql-tools18/bin/sqlcmd
+      - -C
+      - -S
+      - user_management_db,1433
+      - -U
+      - sa
+      - -b
+      - -i
+      - /scripts/schema.sql,/scripts/seed.sql
+      - -v
+      - DB_NAME=${USER_DB_NAME}
+    restart: "no"
+    depends_on:
+      user_management_db:
+        condition: service_healthy
+
+volumes:
+  order_db_data:
+  user_db_data:

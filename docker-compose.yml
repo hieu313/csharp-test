@@ -1,26 +1,11 @@
-services:
-  order_management_db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: order_management_db
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-      MSSQL_PID: Developer
-    ports:
-      - "1434:1433"
-    volumes:
-      - order_db_data:/var/opt/mssql
-    healthcheck:
-      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
+include:
+  - docker-compose.data.yml
 
+services:
   order_management_api:
     build:
-      context: ./OrderManagementAPI
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: OrderManagementAPI/Dockerfile
     container_name: order_management_api
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -28,31 +13,13 @@ services:
     ports:
       - "8081:8080"
     depends_on:
-      order_management_db:
-        condition: service_healthy
-
-  user_management_db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: user_management_db
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-      MSSQL_PID: Developer
-    ports:
-      - "1435:1433"
-    volumes:
-      - user_db_data:/var/opt/mssql
-    healthcheck:
-      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
+      order_management_db_init:
+        condition: service_completed_successfully
 
   user_management_api:
     build:
-      context: ./UserManagementAPI
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: UserManagementAPI/Dockerfile
     container_name: user_management_api
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -60,9 +27,5 @@ services:
     ports:
       - "8082:8080"
     depends_on:
-      user_management_db:
-        condition: service_healthy
-
-volumes:
-  order_db_data:
-  user_db_data:
+      user_management_db_init:
+        condition: service_completed_successfully

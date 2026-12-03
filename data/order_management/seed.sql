@@ -1,57 +1,21 @@
+-- Chạy bằng sqlcmd (cần SQLCMD mode vì dùng biến $(DB_NAME)):
+--   sqlcmd -C -S <host> -U sa -b -i data/order_management/seed.sql -v DB_NAME=OrderManagement
+-- Idempotent: chạy lại nhiều lần vẫn an toàn.
+-- Chạy sau schema.sql. Bỏ qua nếu đã có dữ liệu; lỗi giữa chừng thì rollback toàn bộ.
 
-IF DB_ID('OrderManagement') IS NULL
-    CREATE DATABASE OrderManagement;
+USE [$(DB_NAME)];
 GO
-USE OrderManagement;
-GO
-CREATE TABLE Products (
-    id         UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
-    name       NVARCHAR (255)   NOT NULL,
-    sku        VARCHAR (50)     NOT NULL UNIQUE,
-    price      DECIMAL (15, 2)  NOT NULL CHECK (price >= 0),
-    stock      INT              DEFAULT 0 NOT NULL CHECK (stock >= 0),
-    created_at DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL,
-    updated_at DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL
-);
 
-CREATE TABLE Orders (
-    id            UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
-    customer_name NVARCHAR (255)   NOT NULL,
-    status        VARCHAR (20)     DEFAULT 'pending' NOT NULL CHECK (status IN (
-                                                                  'pending',
-                                                                  'confirmed',
-                                                                  'completed',
-                                                                  'cancelled'
-                                                              )),
-    total_amount  DECIMAL (15, 2)  DEFAULT 0 NOT NULL,
-    created_at    DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL,
-    updated_at    DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL
-);
+SET XACT_ABORT ON;
 
-CREATE TABLE OrderDetails (
-    id         UNIQUEIDENTIFIER DEFAULT NEWID() NOT NULL PRIMARY KEY,
-    order_id   UNIQUEIDENTIFIER NOT NULL,
-    product_id UNIQUEIDENTIFIER NOT NULL,
-    quantity   INT              NOT NULL CHECK (quantity >= 1),
-    unit_price DECIMAL (15, 2)  NOT NULL CHECK (unit_price >= 0),
-    discount   DECIMAL (15, 2)  DEFAULT 0 NOT NULL CHECK (discount >= 0),
-    subtotal   DECIMAL (15, 2)  NOT NULL CHECK (subtotal >= 0),
-    notes      NVARCHAR (500)   NULL,
-    created_at DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL,
-    updated_at DATETIME2        DEFAULT SYSUTCDATETIME() NOT NULL,
-    CONSTRAINT FK_OrderDetails_Orders FOREIGN KEY (order_id) REFERENCES Orders (id),
-    CONSTRAINT FK_OrderDetails_Products FOREIGN KEY (product_id) REFERENCES Products (id)
-);
+IF EXISTS (SELECT 1 FROM Products)
+BEGIN
+    PRINT N'Đã có dữ liệu, bỏ qua seed.';
+    RETURN;
+END
 
-CREATE INDEX IX_OrderDetails_OrderId
-    ON OrderDetails(order_id);
+BEGIN TRANSACTION;
 
-CREATE INDEX IX_OrderDetails_ProductId
-    ON OrderDetails(product_id);
--- khoá update lock -> các req get vẫn đọc được
-ALTER DATABASE OrderManagement SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
-
--- INSERT DATA --
 INSERT INTO Products (id, name, sku, price, stock) VALUES
 ('00000000-0000-0000-0000-000000000001', N'Laptop Dell Inspiron 15 3520',        'LAP-DELL-INS15-3520',  14990000.00,  25),
 ('00000000-0000-0000-0000-000000000002', N'Laptop ASUS Vivobook 14 OLED',        'LAP-ASUS-VB14-OLED',   17490000.00,  18),
@@ -235,6 +199,9 @@ JOIN (
     GROUP BY order_id
 ) d ON d.order_id = o.id;
 
+COMMIT TRANSACTION;
+GO
+
 -- Mỗi đơn có ít nhất 1 dòng chi tiết, tổng khớp
 SELECT COUNT(*) AS orders_without_details
 FROM Orders o
@@ -243,3 +210,4 @@ WHERE NOT EXISTS (SELECT 1 FROM OrderDetails d WHERE d.order_id = o.id);   -- k�
 SELECT COUNT(*) AS bad_subtotal
 FROM OrderDetails
 WHERE subtotal <> quantity * unit_price - discount;                         -- kỳ vọng: 0
+GO

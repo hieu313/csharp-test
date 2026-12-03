@@ -12,4 +12,12 @@ Accept: application/json
 GET {{UserManagementAPI_HostAddress}}/api/users/00000000-0000-0000-0000-000000000000
 Accept: application/json
 
+### Order của user (gọi sang OrderApi)
+GET {{UserManagementAPI_HostAddress}}/api/users/20000000-0000-0000-0000-000000000001/orders?page=1&limit=5
+Accept: application/json
+
+### User không tồn tại -> 404, không gọi sang OrderApi
+GET {{UserManagementAPI_HostAddress}}/api/users/00000000-0000-0000-0000-000000000099/orders
+Accept: application/json
+
 ###

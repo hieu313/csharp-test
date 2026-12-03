@@ -5,6 +5,8 @@ using UserManagementAPI.Data;
 using UserManagementAPI.Exceptions;
 using UserManagementAPI.Infrastructure;
 using UserManagementAPI.Repositories;
+using UserManagementAPI.Clients.OrderApi;
+using Refit;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,6 +41,13 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddRefitGeneratedClient<IOrderApi>(OrderApiJsonContext.Default)
+    .ConfigureHttpClient(c =>
+    {
+        c.BaseAddress = new Uri(builder.Configuration["Service:OrderApi"] ??
+                                throw new InvalidOperationException("Service:OrderApi is not configured"));
+    })
+    .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang OrderApi
 
 var app = builder.Build();
 

@@ -25,6 +25,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=user_management_db,1433;Database=${USER_DB_NAME};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      - Service__OrderApi=http://order_management_api:8080
     ports:
       - "8082:8080"
     depends_on:

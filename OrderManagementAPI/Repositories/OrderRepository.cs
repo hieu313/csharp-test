@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using OrderManagement.Dtos;
 
 namespace OrderManagement.Repositories;
 
@@ -6,6 +8,8 @@ public interface IOrderRepository
 {
     Task<bool> ExistsAsync(Guid id, CancellationToken ct = default);
     Task<Order?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<OrderResponseDto?> GetDtoByIdAsync(Guid id, CancellationToken ct = default);
+    void Add(Order order);
     Task RecalculateTotalAsync(Guid orderId, CancellationToken ct = default);
 }
 
@@ -20,6 +24,18 @@ public class OrderRepository : IOrderRepository
 
     public Task<Order?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+
+    // Status lưu dạng enum, trả về chữ thường giống trong DB
+    private static readonly Expression<Func<Order, OrderResponseDto>> ToDto =
+        o => new OrderResponseDto(o.Id, o.CustomerId, o.Status.ToString().ToLower(), o.TotalAmount, o.CreatedAt, o.UpdatedAt);
+
+    public Task<OrderResponseDto?> GetDtoByIdAsync(Guid id, CancellationToken ct = default)
+        => _db.Orders.AsNoTracking()
+            .Where(o => o.Id == id)
+            .Select(ToDto)
+            .FirstOrDefaultAsync(ct);
+
+    public void Add(Order order) => _db.Orders.Add(order);
 
     // Tính lại từ đầu thay vì cộng/trừ dồn → không bao giờ lệch.
     // EF sinh COALESCE(SUM(...), 0) → order không còn detail thì total = 0.

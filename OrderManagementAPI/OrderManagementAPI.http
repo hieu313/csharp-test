@@ -1,6 +1,21 @@
 @OrderManagementAPI_HostAddress = http://localhost:5077
 
-GET {{OrderManagementAPI_HostAddress}}/weatherforecast/
-Accept: application/json
+### Tạo order (customer có trong user seed) -> 201
+POST {{OrderManagementAPI_HostAddress}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "20000000-0000-0000-0000-000000000001" }
+
+### Customer không tồn tại -> 404, code 40403
+POST {{OrderManagementAPI_HostAddress}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "20000000-0000-0000-0000-000000000099" }
+
+### Thiếu customerId -> 400, code 40000
+POST {{OrderManagementAPI_HostAddress}}/api/orders
+Content-Type: application/json
+
+{}
 
 ###

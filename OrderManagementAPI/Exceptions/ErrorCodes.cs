@@ -5,12 +5,18 @@ public static class ErrorCodes
     public static class Common
     {
         public const int ValidationFailed = 40000;
+        public const int UpstreamUnavailable = 50200; //service khác lỗi/không gọi được -> 502
     }
 
     public static class Order
     {
         public const int NotFound    = 40400;
         public const int NotEditable = 40900;
+    }
+
+    public static class Customer
+    {
+        public const int NotFound = 40403;
     }
 
     public static class Product

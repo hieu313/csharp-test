@@ -1,16 +1,23 @@
-# Stage 1: build bằng SDK (image nặng)
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-WORKDIR /src
-COPY OrderManagementAPI.csproj .
-# dotnet restore tương tự npm install/npm ci (nếu có lock file), nó sẽ tải các package về
-RUN dotnet restore
-COPY . .
-# tương tự npm run build + gom ra một thư mục chỉ chứa những gì cần để chạy production
-RUN dotnet publish -c Release -o /app/publish --no-restore
-
-# Stage 2: chạy bằng runtime (image nhẹ, không có SDK)
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+USER $APP_UID
 WORKDIR /app
-COPY --from=build /app/publish .
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "OrderManagementAPI.dll"]
+EXPOSE 8081
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+COPY ["UserManagementAPI/UserManagementAPI.csproj", "UserManagementAPI/"]
+RUN dotnet restore "UserManagementAPI/UserManagementAPI.csproj"
+COPY . .
+WORKDIR "/src/UserManagementAPI"
+RUN dotnet build "./UserManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/build
+
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "./UserManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "UserManagementAPI.dll"]

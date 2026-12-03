@@ -11,12 +11,14 @@ services:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=order_management_db,1433;Database=${ORDER_DB_NAME};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
       - Service__UserApi=http://user_management_api:8080
-      - Service__RabbitMq=http://rabbitmq:5672
+      - Service__RabbitMq=amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
     ports:
       - "8081:8080"
     depends_on:
       order_management_db_init:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
 
   user_management_api:
     build:
@@ -27,9 +29,11 @@ services:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=user_management_db,1433;Database=${USER_DB_NAME};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
       - Service__OrderApi=http://order_management_api:8080
-      - Service__RabbitMq=http://rabbitmq:5672
+      - Service__RabbitMq=amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
     ports:
       - "8082:8080"
     depends_on:
       user_management_db_init:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy

@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using OrderManagement;
 using OrderManagement.Exceptions;
 using OrderManagement.Repositories;
+using OrderManagementAPI.Clients.UserApi;
 using OrderManagementAPI.Infrastructure;
+using Refit;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,6 +47,13 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddRefitGeneratedClient<IUserApi>(UserApiJsonContext.Default)
+    .ConfigureHttpClient(c =>
+    {
+        c.BaseAddress = new Uri(builder.Configuration["Service:UserApi"] ??
+                                throw new InvalidOperationException("Service:UserApi is not configured"));
+    })
+    .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang UserApi
 
 var app = builder.Build();
 

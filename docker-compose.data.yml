@@ -2,6 +2,15 @@
 # Chỉ chạy DB: docker compose up -d order_management_db_init user_management_db_init
 
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    ports:
+      - "15672:15672" # management UI
+      - "5672:5672" # AMQP
   order_management_db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: order_management_db

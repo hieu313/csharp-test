@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="OrderManagementAPI/OrderManagementAPI.csproj" />
+  <Project Path="UserManagementAPI/UserManagementAPI.csproj" />
 </Solution>

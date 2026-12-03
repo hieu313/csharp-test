@@ -1,21 +1,20 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
-EXPOSE 8081
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["OrderManagementAPI/OrderManagementAPI.csproj", "OrderManagementAPI/"]
-RUN dotnet restore "OrderManagementAPI/OrderManagementAPI.csproj"
+COPY ["UserManagementAPI/UserManagementAPI.csproj", "UserManagementAPI/"]
+RUN dotnet restore "UserManagementAPI/UserManagementAPI.csproj"
 COPY . .
-WORKDIR "/src/OrderManagementAPI"
-RUN dotnet build "./OrderManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/build
+WORKDIR "/src/UserManagementAPI"
+RUN dotnet build "./UserManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./OrderManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "./UserManagementAPI.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app

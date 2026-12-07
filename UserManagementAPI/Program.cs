@@ -44,12 +44,15 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<CorrelationIdHandler>();
 builder.Services.AddRefitGeneratedClient<IOrderApi>(OrderApiJsonContext.Default)
     .ConfigureHttpClient(c =>
     {
         c.BaseAddress = new Uri(builder.Configuration["Service:OrderApi"] ??
                                 throw new InvalidOperationException("Service:OrderApi is not configured"));
     })
+    .AddHttpMessageHandler<CorrelationIdHandler>()
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang OrderApi
 builder.Services.AddHostedService<OrderCreatedConsumer>();
 

@@ -62,6 +62,7 @@ public class AppDbContext : DbContext
             e.Property(m => m.Type).HasColumnName("type").HasMaxLength(100).IsUnicode(false);
             e.Property(m => m.RoutingKey).HasColumnName("routing_key").HasMaxLength(255).IsUnicode(false);
             e.Property(m => m.Payload).HasColumnName("payload");
+            e.Property(m => m.CorrelationId).HasColumnName("correlation_id").HasMaxLength(64).IsUnicode(false);
             e.Property(m => m.CreatedAt).HasColumnName("created_at");
             e.Property(m => m.ProcessedAt).HasColumnName("processed_at");
             e.HasIndex(m => new { m.ProcessedAt, m.CreatedAt }).HasDatabaseName("IX_OutboxMessages_ProcessedAt_CreatedAt");

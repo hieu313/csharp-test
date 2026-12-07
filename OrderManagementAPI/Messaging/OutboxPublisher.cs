@@ -43,8 +43,9 @@ public class OutboxPublisher(
         // gửi lần lượt, 1 lá lỗi thì dừng cả chuyến: lá đó và các lá sau vẫn nằm trong khay, chuyến sau gửi lại
         foreach (var message in messages)
         {
+            using var logScope = logger.BeginScope("CorrelationId:{CorrelationId}", message.CorrelationId);
             // chờ bưu điện xác nhận đã nhận thư, rồi mới đánh dấu đã gửi
-            await publisher.PublishAsync(message.RoutingKey, message.Type, message.Payload, message.Id, ct);
+            await publisher.PublishAsync(message.RoutingKey, message.Type, message.Payload, message.Id, message.CorrelationId, ct);
             message.MarkAsProcessed();
             // lưu ngay sau từng lá: lá sau lỗi thì lá trước không bị gửi lại
             // app chết sau khi gửi nhưng trước khi lưu thì thư bị gửi trùng (at-least-once), bên nhận dựa vào MessageId để bỏ qua

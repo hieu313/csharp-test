@@ -6,7 +6,7 @@ namespace OrderManagementAPI.Messaging;
 // người gửi thư của Phòng Đơn hàng: chỉ cần đưa thư và nhãn, không cần biết ai sẽ nhận
 public interface IEventPublisher
 {
-    Task PublishAsync(string routingKey, string type, string payload, Guid messageId, CancellationToken ct = default);
+    Task PublishAsync(string routingKey, string type, string payload, Guid messageId, string? correlationId, CancellationToken ct = default);
 }
 
 public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, IAsyncDisposable
@@ -19,7 +19,7 @@ public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, 
     private IConnection? _connection;
     private IChannel? _channel;
 
-    public async Task PublishAsync(string routingKey, string type, string payload, Guid messageId, CancellationToken ct = default)
+    public async Task PublishAsync(string routingKey, string type, string payload, Guid messageId, string? correlationId, CancellationToken ct = default)
     {
         // ruột thư: nội dung event dạng JSON
         var body = Encoding.UTF8.GetBytes(payload);
@@ -28,6 +28,7 @@ public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, 
         {
             // mã số của lá thư
             MessageId = messageId.ToString(),
+            CorrelationId = correlationId,
             // loại thư, ví dụ "OrderCreated"
             Type = type,
             // ruột thư viết bằng JSON

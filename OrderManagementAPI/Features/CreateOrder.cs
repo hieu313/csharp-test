@@ -29,6 +29,7 @@ public static class CreateOrder
         IOrderRepository orders,
         IOutboxMessageRepository outbox,
         IUnitOfWork uow,
+        IHttpContextAccessor httpContextAccessor,
         ILogger<Handler> logger) : IRequestHandler<Command, OrderResponseDto>
     {
         public async Task<OrderResponseDto> Handle(Command request, CancellationToken ct)
@@ -39,7 +40,8 @@ public static class CreateOrder
 
             var messageId = Guid.NewGuid();
             var message = new OrderCreated(messageId, order.Id, order.CustomerId, order.CreatedAt);
-            outbox.Add(new OutboxMessage(messageId, nameof(OrderCreated), "order.created", JsonSerializer.Serialize(message)));
+            var correlationId = httpContextAccessor.HttpContext?.TraceIdentifier;
+            outbox.Add(new OutboxMessage(messageId, nameof(OrderCreated), "order.created", JsonSerializer.Serialize(message), correlationId));
 
             await uow.SaveChangesAsync(ct);
             return (await orders.GetDtoByIdAsync(order.Id, ct))!;

@@ -79,6 +79,7 @@ public class OrderCreatedConsumer(
     // Xử lý thư: tăng orderCount của user, ghi messageId vào ProcessedMessages để tránh xử lý trùng
     private async Task HandleMessageAsync(IChannel channel, BasicDeliverEventArgs args, CancellationToken ct)
     {
+        using var logScope = logger.BeginScope("CorrelationId:{CorrelationId}", args.BasicProperties.CorrelationId);
         try
         {
             var message = JsonSerializer.Deserialize<OrderCreated>(args.Body.Span);

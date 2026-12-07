@@ -49,12 +49,15 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<CorrelationIdHandler>();
 builder.Services.AddRefitGeneratedClient<IUserApi>(UserApiJsonContext.Default)
     .ConfigureHttpClient(c =>
     {
         c.BaseAddress = new Uri(builder.Configuration["Service:UserApi"] ??
                                 throw new InvalidOperationException("Service:UserApi is not configured"));
     })
+    .AddHttpMessageHandler<CorrelationIdHandler>()
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang UserApi
 builder.Services.AddSingleton<IEventPublisher, RabbitMqPublisher>();
 builder.Services.AddHostedService<OutboxPublisher>();

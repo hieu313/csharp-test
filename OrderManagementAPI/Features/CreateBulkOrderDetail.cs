@@ -64,7 +64,7 @@ public static class CreateBulkOrderDetail
 
             try
             {
-                var order = await _orders.GetByIdAsync(request.OrderId, ct);
+                var order = await _orders.GetForUpdateAsync(request.OrderId, ct);
                 EnsureOrderEditable(order, request.OrderId);
 
                 var productIds = request.Items.Select(i => i.ProductId).ToList();

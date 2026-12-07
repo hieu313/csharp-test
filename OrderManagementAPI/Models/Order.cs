@@ -29,4 +29,11 @@ public class Order
     }
 
     public bool IsEditable() => Status == OrderStatus.Pending || Status == OrderStatus.Confirmed;
+
+    public void Cancel()
+    {
+        if (!IsEditable()) throw new InvalidOperationException($"Order {Id} is {Status}, cannot cancel");
+        Status = OrderStatus.Cancelled;
+        UpdatedAt = DateTime.UtcNow;
+    }
 }

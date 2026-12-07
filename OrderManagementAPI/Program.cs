@@ -61,6 +61,7 @@ builder.Services.AddRefitGeneratedClient<IUserApi>(UserApiJsonContext.Default)
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang UserApi
 builder.Services.AddSingleton<IEventPublisher, RabbitMqPublisher>();
 builder.Services.AddHostedService<OutboxPublisher>();
+builder.Services.AddHostedService<CancelExpiredOrdersConsumer>();
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();

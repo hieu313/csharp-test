@@ -7,7 +7,8 @@ namespace OrderManagement.Repositories;
 public interface IOrderRepository
 {
     Task<bool> ExistsAsync(Guid id, CancellationToken ct = default);
-    Task<Order?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<Order?> GetForUpdateAsync(Guid id, CancellationToken ct = default);
+    Task<List<Guid>> GetExpiredPendingIdsAsync(DateTime expiredBefore, CancellationToken ct = default);
     Task<OrderResponseDto?> GetDtoByIdAsync(Guid id, CancellationToken ct = default);
     Task<(IReadOnlyList<OrderResponseDto> Items, int Total)> GetPagedDtosAsync(
         Guid? customerId, int page, int limit, CancellationToken ct = default);
@@ -24,8 +25,17 @@ public class OrderRepository : IOrderRepository
     public Task<bool> ExistsAsync(Guid id, CancellationToken ct = default)
         => _db.Orders.AnyAsync(o => o.Id == id, ct);
 
-    public Task<Order?> GetByIdAsync(Guid id, CancellationToken ct = default)
-        => _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+    public Task<Order?> GetForUpdateAsync(Guid id, CancellationToken ct = default)
+        => _db.Orders
+            .FromSqlInterpolated($"SELECT * FROM Orders WITH (UPDLOCK, ROWLOCK) WHERE id = {id}")
+            .FirstOrDefaultAsync(ct);
+
+    public Task<List<Guid>> GetExpiredPendingIdsAsync(DateTime expiredBefore, CancellationToken ct = default)
+        => _db.Orders
+            .Where(o => o.Status == OrderStatus.Pending && o.CreatedAt < expiredBefore)
+            .OrderBy(o => o.CreatedAt)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
 
     // Status lưu dạng enum, trả về chữ thường giống trong DB
     private static readonly Expression<Func<Order, OrderResponseDto>> ToDto =

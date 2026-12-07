@@ -55,7 +55,7 @@ public static class CreateOrderDetail
 
             try
             {
-                var order = await _orders.GetByIdAsync(request.OrderId, ct);
+                var order = await _orders.GetForUpdateAsync(request.OrderId, ct);
                 EnsureOrderEditable(order, request.OrderId);
 
                 var products = await _products.GetByIdsForUpdateAsync([request.ProductId], ct);

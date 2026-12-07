@@ -46,7 +46,7 @@ public static class DeleteOrderDetail
                 var detail = await _details.GetForUpdateAsync(request.Id, ct)
                     ?? throw new AppException(ErrorCodes.OrderDetail.NotFound, $"Order detail '{request.Id}' not found");
 
-                var order = await _orders.GetByIdAsync(detail.OrderId, ct);
+                var order = await _orders.GetForUpdateAsync(detail.OrderId, ct);
                 EnsureOrderEditable(order, detail.OrderId);
 
                 var products = await _products.GetByIdsForUpdateAsync([detail.ProductId], ct);

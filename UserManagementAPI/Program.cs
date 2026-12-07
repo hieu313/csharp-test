@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using UserManagementAPI.Data;
 using UserManagementAPI.Exceptions;
 using UserManagementAPI.Infrastructure;
+using UserManagementAPI.Messaging;
 using UserManagementAPI.Repositories;
 using UserManagementAPI.Clients.OrderApi;
 using Refit;
@@ -30,7 +31,9 @@ builder.Services.AddControllers()
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IProcessedMessageRepository, ProcessedMessageRepository>();
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
 builder.Services.AddMediatR(cfg =>
 {
@@ -48,6 +51,7 @@ builder.Services.AddRefitGeneratedClient<IOrderApi>(OrderApiJsonContext.Default)
                                 throw new InvalidOperationException("Service:OrderApi is not configured"));
     })
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang OrderApi
+builder.Services.AddHostedService<OrderCreatedConsumer>();
 
 var app = builder.Build();
 

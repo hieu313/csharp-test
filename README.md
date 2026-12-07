@@ -107,7 +107,7 @@ call từ order sang user check user id tồn tại
 call từ user lấy order
 refít
 
-## 3. Refit & nhiều services gọi lẫn nhau
+## 3. Refit & nhiều services gọi lẫn nhau (sync)
 
 ### 1. Setup
 
@@ -172,3 +172,50 @@ builder.Services
     })
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang OrderApi
 ```
+
+## 4. Queue (async)
+
+### 1. Khái niệm cơ bản
+
+| Khái niệm            | Ví dụ bưu điện                                                                 |
+| -------------------- | ------------------------------------------------------------------------------ |
+| Producer             | Người gửi thư                                                                  |
+| Exchange             | Nhân viên phân loại thư ở quầy tiếp nhận                                       |
+| Queue                | Hộp thư của từng người nhận                                                    |
+| Binding              | Quy tắc ghi trong sổ của nhân viên: "thư có mã X thì bỏ vào hộp Y"             |
+| Consumer             | Người nhận, ra hộp thư lấy thư về đọc                                          |
+| Connection / Channel | Con đường tới bưu điện / các làn đi trên con đường đó                          |
+| Routing key          | Thông tin ghi trên phong bì (mã phường, mã khu vực...)                         |
+| Message              | Lá thư: phần ruột (body) và thông tin ngoài phong bì (properties, routing key) |
+| Broker               | Bưu điện, ở đây là RabbitMQ server                                             |
+
+Nhân viên phân loại (exchange) đọc phong bì, đối chiếu với sổ quy tắc (binding) rồi bỏ thư vào đúng hộp.
+
+So sánh routing key và binding key:
+
+|             | Ai đặt                 | Đặt ở đâu                         | Vai trò                    |
+| ----------- | ---------------------- | --------------------------------- | -------------------------- |
+| Routing key | Producer               | Gắn vào mỗi message khi publish   | "Địa chỉ" của message      |
+| Binding key | Người khai báo binding | Gắn vào liên kết exchange → queue | "Điều kiện nhận" của queue |
+
+Các loại exchange:
+
+| Loại                      | Cách phân thư                                           | Ví dụ                                              |
+| ------------------------- | ------------------------------------------------------- | -------------------------------------------------- |
+| Direct                    | Routing key trùng khớp hoàn toàn với binding key        | `order.created` chỉ vào queue bind `order.created` |
+| Topic (project đang dùng) | Khớp theo mẫu: `*` là đúng 1 từ, `#` là 0 hoặc nhiều từ | `order.*` nhận `order.created`, `order.cancelled`  |
+| Fanout                    | Bỏ qua routing key, gửi cho mọi queue đã bind           | Phát tờ rơi cho tất cả hộp thư                     |
+| Headers                   | So khớp theo headers của message thay vì routing key    | `type=invoice`, `region=hn`                        |
+
+Độ tin cậy khi gửi và nhận:
+
+| Khái niệm               | Ví dụ bưu điện                                      | Ý nghĩa                                                                                           |
+| ----------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Ack                     | Ký nhận "đã xử lý xong"                             | Broker xóa message khỏi queue                                                                     |
+| Nack                    | Báo "không xử lý được"                              | `requeue: true` trả lại queue, `requeue: false` bỏ message (hoặc chuyển sang DLQ nếu có cấu hình) |
+| Prefetch (QoS)          | Số thư tối đa được cầm trên tay khi chưa ký nhận    | `1` là xử lý xong một message mới nhận message tiếp theo                                          |
+| Durable                 | Quầy và hộp thư vẫn còn sau khi bưu điện mở cửa lại | Exchange/queue không mất khi broker restart                                                       |
+| Persistent              | Thư được cất vào tủ thay vì để trên bàn             | Message được ghi xuống đĩa, cần đi kèm queue durable                                              |
+| Publisher confirm       | Bưu điện báo lại "đã tiếp nhận thư"                 | Producer biết broker đã nhận message                                                              |
+| Dead letter queue (DLQ) | Hộp chứa thư không xử lý được                       | Giữ message lỗi để kiểm tra hoặc xử lý lại                                                        |
+| Idempotency             | Nhận trùng một lá thư thì chỉ xử lý một lần         | Lưu `MessageId` vào bảng `ProcessedMessages` để bỏ qua message trùng                              |

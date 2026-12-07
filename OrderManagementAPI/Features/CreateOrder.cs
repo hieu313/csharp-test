@@ -6,6 +6,8 @@ using OrderManagement.Dtos;
 using OrderManagement.Exceptions;
 using OrderManagement.Repositories;
 using OrderManagementAPI.Clients.UserApi;
+using OrderManagementAPI.Messaging;
+using OrderManagementAPI.Messaging.Events;
 using Refit;
 
 namespace OrderManagementAPI.Features;
@@ -26,7 +28,8 @@ public static class CreateOrder
         IUserApi userApi,
         IOrderRepository orders,
         IUnitOfWork uow,
-        ILogger<Handler> logger) : IRequestHandler<Command, OrderResponseDto>
+        ILogger<Handler> logger,
+        IEventPublisher publisher) : IRequestHandler<Command, OrderResponseDto>
     {
         public async Task<OrderResponseDto> Handle(Command request, CancellationToken ct)
         {
@@ -34,6 +37,18 @@ public static class CreateOrder
             var order = new Order(request.CustomerId);
             orders.Add(order);
             await uow.SaveChangesAsync(ct);
+            try
+            {
+                var messageId = Guid.NewGuid();
+                await publisher.PublishAsync("order.created",
+                    new OrderCreated(messageId, order.Id, order.CustomerId, order.CreatedAt),
+                    messageId, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                // Đơn đã lưu, nên KHÔNG trả lỗi cho client
+                logger.LogError(ex, "Publish OrderCreated failed for order {OrderId}", order.Id);
+            }
             return (await orders.GetDtoByIdAsync(order.Id, ct))!;
         }
 

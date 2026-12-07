@@ -6,6 +6,7 @@ using OrderManagement.Exceptions;
 using OrderManagement.Repositories;
 using OrderManagementAPI.Clients.UserApi;
 using OrderManagementAPI.Infrastructure;
+using OrderManagementAPI.Messaging;
 using Refit;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,7 +55,7 @@ builder.Services.AddRefitGeneratedClient<IUserApi>(UserApiJsonContext.Default)
                                 throw new InvalidOperationException("Service:UserApi is not configured"));
     })
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang UserApi
-
+builder.Services.AddSingleton<IEventPublisher, RabbitMqPublisher>();
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();

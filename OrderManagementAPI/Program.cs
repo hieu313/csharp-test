@@ -39,6 +39,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IOrderDetailRepository, OrderDetailRepository>();
+builder.Services.AddScoped<IOutboxMessageRepository, OutboxMessageRepository>();
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
 builder.Services.AddMediatR(cfg => {
     cfg.RegisterServicesFromAssembly(typeof(Program).Assembly);
@@ -56,6 +57,7 @@ builder.Services.AddRefitGeneratedClient<IUserApi>(UserApiJsonContext.Default)
     })
     .AddStandardResilienceHandler(); // retry + timeout + circuit breaker cho call sang UserApi
 builder.Services.AddSingleton<IEventPublisher, RabbitMqPublisher>();
+builder.Services.AddHostedService<OutboxPublisher>();
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();

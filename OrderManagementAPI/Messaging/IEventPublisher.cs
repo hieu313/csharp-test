@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text;
 using RabbitMQ.Client;
 
 namespace OrderManagementAPI.Messaging;
@@ -6,7 +6,7 @@ namespace OrderManagementAPI.Messaging;
 // người gửi thư của Phòng Đơn hàng: chỉ cần đưa thư và nhãn, không cần biết ai sẽ nhận
 public interface IEventPublisher
 {
-    Task PublishAsync<T>(string routingKey, T message, Guid messageId, CancellationToken ct = default);
+    Task PublishAsync(string routingKey, string type, string payload, Guid messageId, CancellationToken ct = default);
 }
 
 public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, IAsyncDisposable
@@ -19,17 +19,17 @@ public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, 
     private IConnection? _connection;
     private IChannel? _channel;
 
-    public async Task PublishAsync<T>(string routingKey, T message, Guid messageId, CancellationToken ct = default)
+    public async Task PublishAsync(string routingKey, string type, string payload, Guid messageId, CancellationToken ct = default)
     {
         // ruột thư: nội dung event dạng JSON
-        var body = JsonSerializer.SerializeToUtf8Bytes(message);
+        var body = Encoding.UTF8.GetBytes(payload);
         // phong bì: thông tin ghi bên ngoài lá thư
         var props = new BasicProperties
         {
             // mã số của lá thư
             MessageId = messageId.ToString(),
             // loại thư, ví dụ "OrderCreated"
-            Type = typeof(T).Name,
+            Type = type,
             // ruột thư viết bằng JSON
             ContentType = "application/json",
             // thư bảo đảm: bưu điện (broker) cất vào tủ (ghi xuống đĩa), restart không mất
@@ -43,8 +43,8 @@ public sealed class RabbitMqPublisher(IConfiguration config) : IEventPublisher, 
             var channel = await GetChannelAsync(ct);
             // gửi thư kèm nhãn (routing key) rồi đứng chờ biên nhận (publisher confirms):
             // bưu điện xác nhận đã nhận thì mới xong, từ chối (nack) thì ném exception
-            // mandatory: false -> chưa có hộp thư nào nhận nhãn này thì thư bị bỏ, KHÔNG báo lỗi
-            await channel.BasicPublishAsync(Exchange, routingKey, mandatory: false, props, body, ct);
+            // mandatory: true -> chưa có hộp thư nào nhận nhãn này thì thư bị trả lại (ném exception), outbox sẽ gửi lại sau
+            await channel.BasicPublishAsync(Exchange, routingKey, mandatory: true, props, body, ct);
         }
         // gửi xong hay lỗi đều nhường cửa cho người sau
         finally { _lock.Release(); }

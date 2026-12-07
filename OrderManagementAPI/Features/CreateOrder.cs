@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using FluentValidation;
 using MediatR;
 using OrderManagement;
@@ -6,7 +7,6 @@ using OrderManagement.Dtos;
 using OrderManagement.Exceptions;
 using OrderManagement.Repositories;
 using OrderManagementAPI.Clients.UserApi;
-using OrderManagementAPI.Messaging;
 using OrderManagementAPI.Messaging.Events;
 using Refit;
 
@@ -27,28 +27,21 @@ public static class CreateOrder
     public sealed class Handler(
         IUserApi userApi,
         IOrderRepository orders,
+        IOutboxMessageRepository outbox,
         IUnitOfWork uow,
-        ILogger<Handler> logger,
-        IEventPublisher publisher) : IRequestHandler<Command, OrderResponseDto>
+        ILogger<Handler> logger) : IRequestHandler<Command, OrderResponseDto>
     {
         public async Task<OrderResponseDto> Handle(Command request, CancellationToken ct)
         {
             await EnsureCustomerExistsAsync(request.CustomerId, ct);
             var order = new Order(request.CustomerId);
             orders.Add(order);
+
+            var messageId = Guid.NewGuid();
+            var message = new OrderCreated(messageId, order.Id, order.CustomerId, order.CreatedAt);
+            outbox.Add(new OutboxMessage(messageId, nameof(OrderCreated), "order.created", JsonSerializer.Serialize(message)));
+
             await uow.SaveChangesAsync(ct);
-            try
-            {
-                var messageId = Guid.NewGuid();
-                await publisher.PublishAsync("order.created",
-                    new OrderCreated(messageId, order.Id, order.CustomerId, order.CreatedAt),
-                    messageId, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                // Đơn đã lưu, nên KHÔNG trả lỗi cho client
-                logger.LogError(ex, "Publish OrderCreated failed for order {OrderId}", order.Id);
-            }
             return (await orders.GetDtoByIdAsync(order.Id, ct))!;
         }
 

@@ -68,3 +68,18 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OrderDetails_OrderId' 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OrderDetails_ProductId' AND object_id = OBJECT_ID('dbo.OrderDetails'))
     CREATE INDEX IX_OrderDetails_ProductId ON OrderDetails(product_id);
 GO
+
+IF OBJECT_ID('dbo.OutboxMessages', 'U') IS NULL
+    CREATE TABLE OutboxMessages (
+        id           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        type         VARCHAR (100)    NOT NULL,
+        routing_key  VARCHAR (255)    NOT NULL,
+        payload      NVARCHAR (MAX)   NOT NULL,
+        created_at   DATETIME2        NOT NULL,
+        processed_at DATETIME2        NULL
+    );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OutboxMessages_ProcessedAt_CreatedAt' AND object_id = OBJECT_ID('dbo.OutboxMessages'))
+    CREATE INDEX IX_OutboxMessages_ProcessedAt_CreatedAt ON OutboxMessages(processed_at, created_at);
+GO

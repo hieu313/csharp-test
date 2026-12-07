@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
     public DbSet<Order> Orders { get; set; }
     public DbSet<Product> Products { get; set; }
     public DbSet<OrderDetail> OrderDetails { get; set; }
+    public DbSet<OutboxMessage> OutboxMessages { get; set; }
 
     //  map đúng snake_case columns và convert enum Status
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -53,6 +54,17 @@ public class AppDbContext : DbContext
                 .HasConstraintName("FK_OrderDetails_Orders").OnDelete(DeleteBehavior.Restrict);
             e.HasOne(od => od.Product).WithMany().HasForeignKey(od => od.ProductId)
                 .HasConstraintName("FK_OrderDetails_Products").OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OutboxMessage>(e =>
+        {
+            e.Property(m => m.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(m => m.Type).HasColumnName("type").HasMaxLength(100).IsUnicode(false);
+            e.Property(m => m.RoutingKey).HasColumnName("routing_key").HasMaxLength(255).IsUnicode(false);
+            e.Property(m => m.Payload).HasColumnName("payload");
+            e.Property(m => m.CreatedAt).HasColumnName("created_at");
+            e.Property(m => m.ProcessedAt).HasColumnName("processed_at");
+            e.HasIndex(m => new { m.ProcessedAt, m.CreatedAt }).HasDatabaseName("IX_OutboxMessages_ProcessedAt_CreatedAt");
         });
     }
 }

@@ -25,3 +25,10 @@ IF COL_LENGTH('dbo.Users', 'order_count') IS NULL
     ALTER TABLE Users
         ADD order_count INT NOT NULL CONSTRAINT DF_Users_OrderCount DEFAULT 0;
 GO
+
+IF OBJECT_ID('dbo.ProcessedMessages', 'U') IS NULL
+    CREATE TABLE ProcessedMessages (
+        message_id   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+        processed_at DATETIME2        NOT NULL
+    );
+GO

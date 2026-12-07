@@ -46,8 +46,11 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=order_management_db,1433;Database=${JOB_DB_NAME:-JobManagement};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+      - Service__RabbitMq=amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
     ports:
       - "127.0.0.1:8083:8080"
     depends_on:
       job_db_init:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy

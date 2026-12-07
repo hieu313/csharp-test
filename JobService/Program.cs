@@ -1,5 +1,6 @@
 using Hangfire;
 using JobService.Jobs;
+using JobService.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,6 +13,7 @@ builder.Services.AddHangfire(config => config
     .UseRecommendedSerializerSettings()
     .UseSqlServerStorage(connectionString));
 builder.Services.AddHangfireServer();
+builder.Services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
 
 var app = builder.Build();
 
@@ -24,6 +26,6 @@ if (app.Environment.IsDevelopment())
 app.UseHangfireDashboard("/hangfire", dashboardOptions);
 
 var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
-recurringJobs.AddOrUpdate<HelloJob>("hello-job", job => job.RunAsync(), Cron.Minutely());
+recurringJobs.AddOrUpdate<CancelExpiredOrdersJob>("cancel-expired-orders", job => job.RunAsync(CancellationToken.None), Cron.Hourly());
 
 app.Run();

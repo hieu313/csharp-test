@@ -489,3 +489,165 @@ User API   Handled OrderCreated for order ... (consumer)
 - Header từ client chỉ được nhận nếu dài tối đa 64 ký tự và gồm chữ, số, `-`, `_`, `.`. Không hợp lệ thì tạo mã mới, để tránh chèn nội dung lạ vào log.
 - Message cũ hoặc publish tay từ giao diện RabbitMQ có thể không có mã.
 - Publish lỗi thì dòng log `Publish outbox messages failed` chưa có mã, vì nó được ghi ở `ExecuteAsync`, ngoài scope của từng message.
+
+## 5. Hangfire (background job)
+
+```
+Program.cs ──AddOrUpdate (đặt lịch)──► SQL Server "JobManagement" ◄──lấy job── Hangfire Server ──► CancelExpiredOrdersJob
+                                                  ▲
+                                                  │ đọc trạng thái, trigger
+                                        Dashboard /hangfire
+```
+
+Job đang có: `CancelExpiredOrdersJob` chạy đầu mỗi giờ, yêu cầu Order service huỷ các đơn `pending` quá 24 giờ (luồng đầy đủ ở mục 6).
+
+### 1. Khái niệm cơ bản
+
+- Hangfire là thư viện .NET để chạy việc ngầm: việc không cần user chờ, hoặc việc phải tự chạy theo lịch.
+- Job được lưu trong DB, nên app restart không mất.
+
+| Khái niệm | Ví dụ văn phòng                    | Trong project                             |
+| --------- | ---------------------------------- | ----------------------------------------- |
+| Job       | Một việc cần làm                   | `CancelExpiredOrdersJob`                  |
+| Client    | Người ghi việc vào sổ              | `IRecurringJobManager` trong `Program.cs` |
+| Storage   | Cuốn sổ giao việc                  | Database `JobManagement`                  |
+| Server    | Người đọc sổ và làm việc           | `AddHangfireServer()`                     |
+| Dashboard | Bảng theo dõi việc đã xong, bị lỗi | `/hangfire`                               |
+
+Các loại job hay dùng:
+
+| Loại            | Khi nào chạy             | Cách gọi                         |
+| --------------- | ------------------------ | -------------------------------- |
+| Fire-and-forget | Ngay, 1 lần              | `BackgroundJob.Enqueue(...)`     |
+| Delayed         | Sau một khoảng, 1 lần    | `BackgroundJob.Schedule(...)`    |
+| Recurring       | Lặp lại theo lịch (cron) | `recurringJobs.AddOrUpdate(...)` |
+
+So với các cách chạy ngầm khác trong project:
+
+|                     | Dùng khi                                                 | Retry, lịch sử, dashboard |
+| ------------------- | -------------------------------------------------------- | ------------------------- |
+| `BackgroundService` | Vòng lặp chạy liên tục (`OutboxPublisher`, consumer)     | Tự viết                   |
+| Hangfire            | Chạy theo lịch hoặc hẹn giờ                              | Có sẵn                    |
+| RabbitMQ            | Chuyển message sang service khác, không phải để đặt lịch | Retry/DLQ tự cấu hình     |
+
+### 2. Setup
+
+1. Package
+
+```bash
+dotnet add package Hangfire.AspNetCore
+dotnet add package Hangfire.SqlServer
+dotnet add package Microsoft.Data.SqlClient
+dotnet add package Newtonsoft.Json
+```
+
+`Newtonsoft.Json` được thêm trực tiếp để thay bản 11.0.1 mà Hangfire kéo theo, bản đó có lỗ hổng bảo mật (cảnh báo `NU1903`).
+
+2. Database
+
+- Hangfire tự tạo bảng, nhưng database phải có trước: container `job_db_init` chạy `data/job_management/schema.sql` để tạo.
+- `JobManagement` là database riêng, nhưng nằm chung SQL Server với Order (`order_management_db`) để đỡ tốn RAM.
+- Đổi tên database bằng `JOB_DB_NAME` trong `.env`, không có thì mặc định là `JobManagement`.
+
+### 3. Triển khai
+
+Job là class bình thường, inject được service qua constructor:
+
+```csharp
+public class CancelExpiredOrdersJob(IMessagePublisher publisher, ILogger<CancelExpiredOrdersJob> logger)
+{
+    public async Task RunAsync(CancellationToken ct)
+    {
+        var message = new CancelExpiredOrdersMessage(DateTime.UtcNow.AddHours(-ExpirationHours));
+        await publisher.PublishAsync("orders.cancel-expired", message, correlationId, ct);
+    }
+}
+```
+
+Program.cs:
+
+```csharp
+builder.Services.AddHangfire(config => config
+    ...
+    .UseSqlServerStorage(connectionString)); // nơi lưu job
+builder.Services.AddHangfireServer();        // chạy job, thiếu dòng này thì job chỉ nằm chờ
+
+app.UseHangfireDashboard("/hangfire", dashboardOptions);
+
+// "cancel-expired-orders" là ID: restart app chỉ cập nhật lịch, không tạo job trùng
+// CancellationToken.None chỉ để giữ chỗ, lúc chạy Hangfire truyền token thật vào
+recurringJobs.AddOrUpdate<CancelExpiredOrdersJob>("cancel-expired-orders", job => job.RunAsync(CancellationToken.None), Cron.Hourly());
+```
+
+Một số lịch hay dùng:
+
+| Code              | Cron         | Ý nghĩa                           |
+| ----------------- | ------------ | --------------------------------- |
+| `Cron.Minutely()` | `* * * * *`  | Mỗi phút                          |
+| `Cron.Hourly()`   | `0 * * * *`  | Đầu mỗi giờ                       |
+| `Cron.Daily(17)`  | `0 17 * * *` | 17:00 UTC, tức 00:00 giờ Việt Nam |
+
+### 4. Chạy và kiểm tra
+
+| Cách chạy    | Dashboard                      |
+| ------------ | ------------------------------ |
+| `make up`    | http://localhost:8083/hangfire |
+| `make local` | http://localhost:5090/hangfire |
+
+Chỉ chạy Job service (DB đã bật bằng `make db-up`, đã chạy `make secrets`): `make run-job`.
+
+- Chạy job ngay: Recurring Jobs -> chọn `cancel-expired-orders` -> Trigger now. Log của Order service có dòng `Cancelled ... orders created before ...`.
+- Xem lịch sử: Jobs -> Succeeded.
+- Thử retry: `docker stop rabbitmq`, trigger job rồi xem tab Retries. Chạy `docker start rabbitmq`, job tự chạy lại thành công.
+
+### 5. Chú ý
+
+- Job có thể chạy nhiều hơn 1 lần (app chết giữa chừng, retry), nên phải idempotent giống consumer.
+- Job ném exception thì Hangfire tự chạy lại, mặc định tối đa 10 lần với thời gian chờ tăng dần. Đừng `catch` rồi bỏ qua lỗi, vì Hangfire sẽ coi là thành công.
+- Cron mặc định tính theo UTC, không phải giờ Việt Nam.
+- Lần chạy trước chưa xong mà đã đến lịch thì hai lần có thể chạy song song. Không muốn vậy thì dùng `[DisableConcurrentExecution]`.
+- Xóa dòng `AddOrUpdate` không xóa job, vì lịch vẫn nằm trong DB. Phải xóa trên dashboard hoặc gọi `recurringJobs.RemoveIfExists("<job id>")`.
+- Dashboard cho phép chạy và xóa job. Ở Development không cần đăng nhập, nên port 8083 chỉ mở cho `127.0.0.1`. Môi trường khác giữ mặc định của Hangfire: chỉ cho truy cập từ localhost.
+- Lỗi `address already in use` khi chạy `make local`: thường do một bản khác đang chạy. Tìm bằng `ss -ltnp | grep 5090` rồi tắt bản cũ.
+
+### 6. Luồng huỷ đơn quá hạn
+
+```
+CancelExpiredOrdersJob (Job service, đầu mỗi giờ)
+        │ publish, routing key: orders.cancel-expired
+        ▼
+exchange "jobs" (topic) ──► queue "order-service.cancel-expired-orders"
+                                    │ consume                  │ (lỗi 5 lần hoặc JSON hỏng)
+                                    ▼                          ▼
+                CancelExpiredOrdersConsumer (Order service)    ...dead-letter
+                                    │
+                                    ▼
+                CancelExpiredOrders: đổi status sang cancelled, hoàn stock
+```
+
+1. Thiết kế
+
+- Job chỉ gửi message, không động trực tiếp vào DB của Order service.
+- Không cần outbox: job đã lưu trong DB, publish lỗi thì Hangfire chạy lại job.
+- Không cần bảng `ProcessedMessages`: message trùng thì lần sau không còn đơn `pending` quá hạn để huỷ, nên `stock` không bị hoàn 2 lần.
+- Mỗi đơn một transaction: giữ khoá ngắn, một đơn lỗi không làm rollback các đơn đã huỷ trước đó.
+
+2. Khoá
+
+- `GetForUpdateAsync` khoá dòng `Orders`, rồi kiểm tra lại status trước khi huỷ.
+- Các API thêm/sửa/xoá order detail cũng dùng `GetForUpdateAsync`. Nếu chỉ đọc thường, đơn có thể bị huỷ ngay sau khi API đọc thấy `pending`: hàng được thêm vào đơn đã huỷ và `stock` bị trừ mất.
+
+3. Kiểm tra
+
+Lùi ngày tạo của một đơn `pending` trong DB Order, trigger job, đơn chuyển sang `cancelled` và `stock` được cộng lại:
+
+```sql
+UPDATE Orders SET created_at = DATEADD(day, -2, SYSUTCDATETIME()) WHERE id = '<order id>'
+```
+
+Lần theo log: copy `CorrelationId` trong log của Job service, tìm trong log của Order service.
+
+4. Chú ý
+
+- Seed data có 6 đơn `pending` từ lâu, nên lần chạy đầu tiên sẽ huỷ cả 6 đơn này.
+- `order_count` bên User chưa giảm khi đơn bị huỷ, vì chưa có event `OrderCancelled`.

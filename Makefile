@@ -80,6 +80,9 @@ secrets: env ## Ghi connection string DB + RabbitMQ (lấy từ .env) vào user-
 	dotnet user-secrets set "ConnectionStrings:DefaultConnection" \
 		"Server=localhost,$(ORDER_DB_PORT);Database=$${JOB_DB_NAME:-JobManagement};User Id=sa;Password=$${MSSQL_SA_PASSWORD};TrustServerCertificate=True;" \
 		--project $(JOB_PROJ) >/dev/null && \
+	dotnet user-secrets set "Service:RabbitMq" \
+		"amqp://$${RABBITMQ_DEFAULT_USER}:$${RABBITMQ_DEFAULT_PASS}@localhost:5672" \
+		--project $(JOB_PROJ) >/dev/null && \
 	echo "Đã cập nhật user-secrets cho $(ORDER_PROJ), $(USER_PROJ) và $(JOB_PROJ)"
 
 build: ## dotnet build cả 3 project

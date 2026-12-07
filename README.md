@@ -175,6 +175,19 @@ builder.Services
 
 ## 4. Queue (async)
 
+```
+Order Service ──publish──► exchange "orders" (topic)
+                               │ routing key: order.created
+                               ▼
+                   queue "user-service.order-created"
+                               │ consume
+                               ▼
+                   OrderCreatedConsumer ──► MediatR Command ──► DB
+                               │ (lỗi)
+                               ▼
+              queue "user-service.order-created.dead-letter" (hiện chưa có gì xử lý cái này, chờ user xem)
+```
+
 ### 1. Khái niệm cơ bản
 
 | Khái niệm            | Ví dụ bưu điện                                                                 |
@@ -219,3 +232,260 @@ Các loại exchange:
 | Publisher confirm       | Bưu điện báo lại "đã tiếp nhận thư"                 | Producer biết broker đã nhận message                                                              |
 | Dead letter queue (DLQ) | Hộp chứa thư không xử lý được                       | Giữ message lỗi để kiểm tra hoặc xử lý lại                                                        |
 | Idempotency             | Nhận trùng một lá thư thì chỉ xử lý một lần         | Lưu `MessageId` vào bảng `ProcessedMessages` để bỏ qua message trùng                              |
+
+### 2. Vấn đề khi làm thuần pub/sub
+
+1. Outbox pattern
+
+- Trước đây CreateOrder lưu đơn xong mới publish, nên RabbitMQ chết đúng lúc đó là mất event. Đã sửa bằng outbox (chi tiết ở mục 3):
+
+* Lưu đơn và event vào bảng OutboxMessages trong cùng một transaction.
+* Một BackgroundService đọc bảng này, publish, rồi đánh dấu đã gửi.
+
+2. Dead letter queue
+
+Trước đây JSON hỏng bị bỏ hẳn, còn lỗi khác thì thử lại vô hạn và chặn các message phía sau. Đã sửa bằng cách giới hạn số lần thử, quá thì chuyển sang DLQ (chi tiết ở mục 4).
+
+3. Truyền Correlation ID giữa các service
+
+Trước đây mỗi service có CorrelationIdMiddleware riêng, nhưng ID không được gửi kèm khi gọi Refit hay publish message, nên không lần được một request qua log của cả hai service. Đã sửa bằng cách truyền ID qua HTTP header, outbox và message (chi tiết ở mục 5).
+
+### 3. Outbox pattern
+
+1. Cơ bản
+
+- Outbox pattern giải quyết bài toán dual write: một thao tác cần vừa ghi DB vừa publish message ra broker, mà hai hệ thống này không chung transaction.
+
+- Thay vì publish trực tiếp, ghi event vào bảng outbox trong cùng transaction với dữ liệu nghiệp vụ. Một tiến trình riêng đọc bảng này rồi publish.
+
+```
+[Transaction]
+  INSERT orders ...
+  INSERT outbox (id, type, payload, created_at, processed_at = NULL)
+[Commit]  <- cả hai cùng thành công hoặc cùng rollback
+
+[Relay / BackgroundService]
+  SELECT outbox WHERE processed_at IS NULL
+  -> publish lên RabbitMQ
+  -> đánh dấu processed_at = now()
+```
+
+- Giúp gì:
+
+* Đảm bảo không mất event: DB đã commit thì event chắc chắn nằm trong outbox, relay sẽ gửi dù RabbitMQ down hay app crash.
+* Không có event ma: DB rollback thì outbox cũng rollback.
+* Tách rời nghiệp vụ khỏi broker: request của user không bị chậm hay lỗi vì RabbitMQ.
+* Gần đúng thứ tự ghi nếu relay đọc theo created_at: created_at được gán trước khi commit, nên các request đồng thời vẫn có thể bị gửi lệch thứ tự.
+
+- Chú ý:
+
+* Outbox cho at-least-once, không phải exactly-once: relay có thể publish xong nhưng crash trước khi đánh dấu processed_at, lần sau gửi lại. Vì vậy consumer phải idempotent.
+
+2. Triển khai
+
+Cách triển khai hiện tại: polling - BackgroundService quét bảng mỗi 5 giây (OrderManagementAPI/Messaging/OutboxPublisher.cs)
+
+Nhưng có vấn đề:
+
+- Độ trễ: event có thể chờ tới khoảng 5 giây mới được gửi
+
+```
+t=0.0s   relay quét, không có gì -> ngủ 5 giây
+t=0.1s   user tạo đơn hàng, outbox có 1 dòng pending
+         ...relay vẫn đang ngủ...
+t=5.0s   relay thức dậy, thấy dòng pending, publish
+```
+
+- Chạy nhiều instance sẽ đụng nhau: hai relay cùng đọc một dòng pending và cùng publish, gây gửi trùng nhiều hơn mức at-least-once tối thiểu. Với một instance thì không sao; nhiều instance cần cơ chế lock/claim trong GetPendingAsync
+- Thứ tự: một message lỗi sẽ chặn các message sau trong chuyến, nên message sau không vượt lên trước, nhưng một message "độc" (payload không publish được) sẽ chặn cả outbox mãi. Nên có đếm số lần thử và đánh dấu failed sau N lần.
+- Bảng phình to: chưa thấy job dọn các dòng đã processed.
+
+Publisher confirm đã được bật trong OrderManagementAPI/Messaging/IEventPublisher.cs (`publisherConfirmationsEnabled` và `publisherConfirmationTrackingEnabled`):
+
+- `await BasicPublishAsync` chờ broker xác nhận rồi mới trả về, nên outbox chỉ đánh dấu đã gửi khi broker đã nhận message.
+- Message bị nack hoặc bị trả lại (`mandatory: true` mà không có queue nào nhận) thì ném `PublishException`, outbox sẽ gửi lại ở lượt sau.
+
+### 4. Dead letter queue
+
+1. Cơ bản
+
+- Dead letter queue (DLQ) là queue chứa các message không xử lý được, để message lỗi không bị mất và cũng không chặn các message phía sau.
+- Message không đi thẳng vào DLQ: broker gửi nó tới dead letter exchange (DLX), rồi DLX định tuyến vào DLQ như một message bình thường.
+
+Message bị chuyển sang DLX khi:
+
+| Trường hợp                                             | Project có dùng |
+| ------------------------------------------------------ | --------------- |
+| Consumer nack/reject với `requeue: false`              | Có              |
+| Message hết hạn (TTL)                                  | Không           |
+| Queue vượt giới hạn độ dài                             | Không           |
+| Quá số lần giao lại (delivery limit, chỉ quorum queue) | Không           |
+
+2. Triển khai
+
+Code ở UserManagementAPI/Messaging/OrderCreatedConsumer.cs:
+
+```csharp
+// tạo DLQ trước
+await _channel.QueueDeclareAsync(DeadLetterQueue, durable: true, exclusive: false, autoDelete: false, ...);
+
+// gắn DLX vào queue chính
+var queueArguments = new Dictionary<string, object?>
+{
+    ["x-dead-letter-exchange"] = "",                     // default exchange
+    ["x-dead-letter-routing-key"] = DeadLetterQueue      // tên DLQ
+};
+await _channel.QueueDeclareAsync(Queue, ..., arguments: queueArguments, ...);
+```
+
+Default exchange (`""`) đưa message vào queue có tên trùng với routing key, nên không cần tạo thêm exchange và binding.
+
+Luồng xử lý:
+
+```
+user-service.order-created
+  -> xử lý thành công         -> ack, xóa khỏi queue
+  -> JSON hỏng / message trống -> nack (requeue: false) ngay, không thử lại -> DLQ
+  -> lỗi khác (ví dụ DB lỗi)   -> thử tối đa 5 lần, cách nhau 5 giây
+                                  -> vẫn lỗi: nack (requeue: false)         -> DLQ
+
+DLQ: user-service.order-created.dead-letter
+```
+
+- JSON hỏng thì thử lại bao nhiêu lần cũng hỏng, nên chuyển luôn. Lỗi DB có thể tự hết, nên đáng thử lại.
+- Thử lại ngay trong consumer, không dùng `requeue: true`: message trả về queue sẽ được giao lại ngay, và phải tự tìm cách đếm số lần thử.
+
+3. Kiểm tra và xử lý lại
+
+- Thử nghiệm: mở http://localhost:15672, vào exchange `orders`, publish message có routing key `order.created` và payload `abc`. Message phải xuất hiện trong DLQ.
+- Xem lý do: header `x-death` của message trong DLQ ghi queue gốc, lý do (`rejected`) và số lần. Chi tiết exception nằm trong log của UserManagementAPI.
+- Xử lý lại: sửa nguyên nhân trước, rồi chuyển message từ DLQ về `user-service.order-created` bằng Move messages trong trang của DLQ. Chức năng này cần bật plugin:
+
+```bash
+docker exec rabbitmq rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management
+```
+
+- Xử lý lại không làm orderCount bị cộng trùng, vì consumer kiểm tra `MessageId` trong bảng `ProcessedMessages`.
+
+4. Message vào DLQ rồi ai xử lý?
+
+Hiện chưa có gì xử lý tự động: DLQ không có consumer, message nằm đó đến khi người vận hành vào xem và quyết định. Đây là chủ đích, vì message đã thử 5 lần vẫn lỗi hoặc JSON hỏng thì chạy lại ngay thường cũng vô ích.
+
+```
+DLQ ──(người kiểm tra, sửa nguyên nhân)──► queue chính ──► OrderCreatedConsumer
+```
+
+| Nguyên nhân             | Cách xử lý                                            |
+| ----------------------- | ----------------------------------------------------- |
+| Lỗi tạm thời (DB ngừng) | Chờ DB chạy lại, rồi chuyển message về queue chính    |
+| Bug trong consumer      | Sửa code, deploy, rồi chuyển message về queue chính   |
+| Message hỏng (sai JSON) | Sửa bên gửi, message cũ thì xóa hoặc gửi lại bản đúng |
+
+Các cách tổ chức, từ đơn giản đến phức tạp:
+
+- Thủ công: dùng Move messages như ở trên, đủ cho project này.
+- Cảnh báo: báo qua Slack/email khi DLQ có message. Hệ thống thật nên có ít nhất mức này.
+- Consumer riêng cho DLQ: lưu message lỗi vào bảng DB, kèm trang admin có nút "Gửi lại".
+
+Không nên tự động đẩy mọi message từ DLQ về queue chính: message hỏng sẽ chạy vòng mãi giữa hai queue, quay lại đúng vấn đề thử lại vô hạn.
+
+5. Chú ý
+
+- Queue đã tồn tại thì không đổi được arguments: khai báo lại sẽ lỗi `406 PRECONDITION_FAILED`. Xử lý hết message còn lại rồi xóa queue cũ một lần (lệnh này xóa cả message bên trong):
+
+```bash
+docker exec rabbitmq rabbitmqctl delete_queue user-service.order-created
+```
+
+- DB ngừng lâu hơn khoảng 20 giây thì message hợp lệ cũng lần lượt vào DLQ, phải tự chuyển lại sau khi DB chạy.
+- Prefetch là 1, nên trong lúc thử lại một message, các message sau phải chờ.
+- Chưa có cảnh báo cho DLQ: phải tự vào kiểm tra, nếu không message lỗi sẽ nằm đó mãi.
+
+### 5. Correlation ID
+
+1. Cơ bản
+
+- Correlation ID là một mã đi theo request qua mọi service. Lọc log theo mã này là thấy toàn bộ đường đi của request, kể cả phần xử lý bất đồng bộ qua queue.
+- Giống mã vận đơn: thư qua bao nhiêu chặng vẫn giữ một mã để tra cứu.
+
+|                | Trả lời câu hỏi                    | Phạm vi                                         |
+| -------------- | ---------------------------------- | ----------------------------------------------- |
+| Correlation ID | Việc này bắt nguồn từ request nào? | Cả luồng, nhiều message có thể chung một mã     |
+| Message ID     | Message này đã xử lý chưa?         | Từng message, dùng để chống trùng (idempotency) |
+
+2. Luồng đi
+
+```
+Client ──X-Correlation-Id: abc (không có thì tự tạo)──► Order API
+                                                          │
+             ┌────────────────────────────────────────────┤
+             │ sync (Refit)                               │ async (queue)
+             ▼                                            ▼
+   header X-Correlation-Id                  cột OutboxMessages.correlation_id
+             │                                            │ OutboxPublisher
+             ▼                                            ▼
+         User API                           property CorrelationId của message
+                                                          │
+                                                          ▼
+                                            OrderCreatedConsumer (User API)
+```
+
+| Chặng            | Code                                   | Cách truyền                                                    |
+| ---------------- | -------------------------------------- | -------------------------------------------------------------- |
+| Nhận request     | `CorrelationIdMiddleware`              | Đọc header hoặc tạo mới, lưu vào `HttpContext.TraceIdentifier` |
+| Gọi service khác | `CorrelationIdHandler`                 | Gắn header `X-Correlation-Id` vào request của Refit            |
+| Ghi outbox       | `CreateOrder`                          | Lưu vào cột `correlation_id` cùng transaction với đơn hàng     |
+| Publish          | `OutboxPublisher`, `RabbitMqPublisher` | Gắn vào `BasicProperties.CorrelationId`                        |
+| Consume          | `OrderCreatedConsumer`                 | Đọc từ `args.BasicProperties.CorrelationId`                    |
+
+3. Triển khai
+
+Gắn vào mọi call của Refit bằng `DelegatingHandler`, không phải truyền tay ở từng API:
+
+```csharp
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<CorrelationIdHandler>();
+builder.Services.AddRefitGeneratedClient<IUserApi>(...)
+    .AddHttpMessageHandler<CorrelationIdHandler>() // đặt TRƯỚC resilience handler
+    .AddStandardResilienceHandler();
+```
+
+Handler đăng ký trước nằm ngoài, nên `CorrelationIdHandler` chỉ chạy một lần dù resilience handler retry nhiều lần. Đặt ngược lại thì mỗi lần retry sẽ thêm header một lần nữa.
+
+Phải lưu vào outbox vì `OutboxPublisher` chạy nền: lúc publish, request đã kết thúc và không còn `HttpContext` để đọc.
+
+Đưa vào log bằng scope, mọi dòng log bên trong đều có mã:
+
+```csharp
+using var logScope = logger.BeginScope("CorrelationId:{CorrelationId}", correlationId);
+```
+
+Console chỉ in scope khi bật `IncludeScopes: true` (đang bật trong `appsettings.Development.json` của cả 2 service).
+
+4. Kiểm tra
+
+```bash
+curl -i -X POST http://localhost:5077/api/orders \
+  -H 'Content-Type: application/json' \
+  -H 'X-Correlation-Id: test-123' \
+  -d '{"customerId":"20000000-0000-0000-0000-000000000010"}'
+```
+
+- Response có header `X-Correlation-Id: test-123`.
+- `CorrelationId:test-123` xuất hiện ở cả 2 service:
+
+```
+Order API  POST /api/orders -> ...
+User API   GET /api/users/... -> 200          (Refit)
+Order API  Published OrderCreated message ... (sau tối đa khoảng 5 giây)
+User API   Handled OrderCreated for order ... (consumer)
+```
+
+- Message trong DLQ vẫn giữ property `correlation_id`: lấy mã đó tìm trong log là ra lỗi và request gốc.
+
+5. Chú ý
+
+- DB cũ cần thêm cột `correlation_id`: chạy lại `make db-up`, schema.sql tự thêm, không mất data.
+- Header từ client chỉ được nhận nếu dài tối đa 64 ký tự và gồm chữ, số, `-`, `_`, `.`. Không hợp lệ thì tạo mã mới, để tránh chèn nội dung lạ vào log.
+- Message cũ hoặc publish tay từ giao diện RabbitMQ có thể không có mã.
+- Publish lỗi thì dòng log `Publish outbox messages failed` chưa có mã, vì nó được ghi ở `ExecuteAsync`, ngoài scope của từng message.

@@ -37,3 +37,17 @@ services:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
+
+  job_service:
+    build:
+      context: .
+      dockerfile: JobService/Dockerfile
+    container_name: job_service
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=order_management_db,1433;Database=${JOB_DB_NAME:-JobManagement};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;
+    ports:
+      - "127.0.0.1:8083:8080"
+    depends_on:
+      job_db_init:
+        condition: service_completed_successfully

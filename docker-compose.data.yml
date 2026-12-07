@@ -60,6 +60,30 @@ services:
       order_management_db:
         condition: service_healthy
 
+  job_db_init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: job_db_init
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - ./data/job_management:/scripts:ro
+    entrypoint:
+      - /opt/mssql-tools18/bin/sqlcmd
+      - -C
+      - -S
+      - order_management_db,1433
+      - -U
+      - sa
+      - -b
+      - -i
+      - /scripts/schema.sql
+      - -v
+      - DB_NAME=${JOB_DB_NAME:-JobManagement}
+    restart: "no"
+    depends_on:
+      order_management_db:
+        condition: service_healthy
+
   user_management_db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: user_management_db
